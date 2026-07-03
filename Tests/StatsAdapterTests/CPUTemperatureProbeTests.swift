@@ -117,12 +117,12 @@ final class CPUTemperatureProbeTests: XCTestCase {
         let probe = CPUTemperatureProbe(
             platformDetector: FakeApplePlatformDetector(platform: .m4),
             hidReader: FakeAppleSiliconTemperatureReader(values: [
-                "pACC MTR Temp Sensor0": 110.0,
+                "pACC MTR Temp Sensor0": 128.0,
                 "eACC MTR Temp Sensor1": -1.0,
             ]),
             smcReader: FakeSMCReader(values: [
                 "Te05": .nan,
-                "Tp01": 109.9,
+                "Tp01": 115.0,
             ]),
             catalog: AppleSiliconSensorCatalog()
         )
@@ -134,9 +134,9 @@ final class CPUTemperatureProbeTests: XCTestCase {
         XCTAssertEqual(samples[0].quality, .valid)
         XCTAssertEqual(samples[0].source, .smc)
         XCTAssertEqual(samples[0].rawKey, "Tp01")
-        XCTAssertEqual(samples[0].valueCelsius, 109.9)
+        XCTAssertEqual(samples[0].valueCelsius, 115.0)
         XCTAssertEqual(samples[1].metricName, TemperatureMetricName.cpuAverage)
-        XCTAssertEqual(samples[1].valueCelsius, 109.9)
+        XCTAssertEqual(samples[1].valueCelsius, 115.0)
     }
 }
 

@@ -5,10 +5,11 @@ final class TemperatureReadingValidatorTests: XCTestCase {
     func testTemperatureReadingValidatorHonorsBoundaryRules() {
         XCTAssertFalse(TemperatureReadingValidator.isValidCelsius(0))
         XCTAssertTrue(TemperatureReadingValidator.isValidCelsius(0.1))
-        XCTAssertTrue(TemperatureReadingValidator.isValidCelsius(109.9))
+        XCTAssertTrue(TemperatureReadingValidator.isValidCelsius(110))
+        XCTAssertTrue(TemperatureReadingValidator.isValidCelsius(115))
         XCTAssertFalse(TemperatureReadingValidator.isValidCelsius(-0.1))
-        XCTAssertFalse(TemperatureReadingValidator.isValidCelsius(110))
-        XCTAssertFalse(TemperatureReadingValidator.isValidCelsius(110.1))
+        XCTAssertFalse(TemperatureReadingValidator.isValidCelsius(128))
+        XCTAssertFalse(TemperatureReadingValidator.isValidCelsius(128.1))
         XCTAssertFalse(TemperatureReadingValidator.isValidCelsius(.nan))
         XCTAssertFalse(TemperatureReadingValidator.isValidCelsius(.infinity))
     }

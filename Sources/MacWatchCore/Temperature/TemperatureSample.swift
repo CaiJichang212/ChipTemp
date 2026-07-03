@@ -2,7 +2,7 @@ import Foundation
 
 public struct TemperatureSample: Codable, Identifiable, Hashable, Sendable {
     public static let minimumValidTemperatureCelsius: Double = 0
-    public static let maximumValidTemperatureCelsius: Double = 110
+    public static let maximumValidTemperatureCelsius: Double = 128
 
     public let id: UUID
     public let sessionID: UUID
