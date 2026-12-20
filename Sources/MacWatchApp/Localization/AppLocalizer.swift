@@ -171,16 +171,31 @@ struct AppLocalizer: Equatable {
         }
     }
 
+    private static func resourceBundle() -> Bundle {
+        let bundleName = "MacWatch_MacWatchApp.bundle"
+        let candidates: [URL?] = [
+            Bundle.main.resourceURL?.appendingPathComponent(bundleName),
+            Bundle.main.bundleURL.appendingPathComponent(bundleName),
+        ]
+        for candidate in candidates.compactMap({ $0 }) {
+            if let bundle = Bundle(path: candidate.path) {
+                return bundle
+            }
+        }
+        return .module
+    }
+
     private static func bundle(localization: String) -> Bundle {
+        let resourceBundle = Self.resourceBundle()
         let expectedDirectoryName = "\(localization).lproj"
-        guard let path = Bundle.module.paths(forResourcesOfType: "lproj", inDirectory: nil).first(where: {
+        guard let path = resourceBundle.paths(forResourcesOfType: "lproj", inDirectory: nil).first(where: {
             URL(fileURLWithPath: $0).lastPathComponent.compare(
                 expectedDirectoryName,
                 options: [.caseInsensitive]
             ) == .orderedSame
         }),
               let bundle = Bundle(path: path) else {
-            return .module
+            return resourceBundle
         }
         return bundle
     }

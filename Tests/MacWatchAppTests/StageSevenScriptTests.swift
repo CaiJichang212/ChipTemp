@@ -34,10 +34,10 @@ final class StageSevenScriptTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: outputBundle.appendingPathComponent("Contents/MacOS/MacWatchApp").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: outputBundle.appendingPathComponent("Contents/Info.plist").path))
         XCTAssertTrue(FileManager.default.fileExists(
-            atPath: outputBundle.appendingPathComponent("MacWatch_MacWatchApp.bundle/en.lproj/Localizable.strings").path
+            atPath: outputBundle.appendingPathComponent("Contents/Resources/MacWatch_MacWatchApp.bundle/en.lproj/Localizable.strings").path
         ))
         XCTAssertTrue(FileManager.default.fileExists(
-            atPath: outputBundle.appendingPathComponent("MacWatch_MacWatchApp.bundle/zh-hans.lproj/Localizable.strings").path
+            atPath: outputBundle.appendingPathComponent("Contents/Resources/MacWatch_MacWatchApp.bundle/zh-hans.lproj/Localizable.strings").path
         ))
     }
 

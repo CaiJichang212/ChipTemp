@@ -63,13 +63,14 @@ fi
 
 CONTENTS_DIR="$OUTPUT_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
+RESOURCES_DIR="$CONTENTS_DIR/Resources"
 mkdir -p "$MACOS_DIR"
 rm -rf "$OUTPUT_BUNDLE"
-mkdir -p "$MACOS_DIR"
+mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
 cp "$APP_BINARY" "$MACOS_DIR/MacWatchApp"
 chmod +x "$MACOS_DIR/MacWatchApp"
-cp -R "$RESOURCE_BUNDLE" "$OUTPUT_BUNDLE/MacWatch_MacWatchApp.bundle"
+cp -R "$RESOURCE_BUNDLE" "$RESOURCES_DIR/MacWatch_MacWatchApp.bundle"
 
 cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
