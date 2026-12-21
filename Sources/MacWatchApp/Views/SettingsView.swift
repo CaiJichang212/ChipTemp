@@ -4,21 +4,13 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var runtime: MacWatchRuntime
-    @ObservedObject var tabController: SettingsWindowToolbarController
     @State private var isShowingClearConfirmation = false
-
-    init(tabController: SettingsWindowToolbarController) {
-        self.tabController = tabController
-    }
 
     var body: some View {
         let localizer = runtime.localizer
 
-        Group {
-            switch tabController.selectedTab {
-            case .general:
-                Form {
-                Section(localizer.string("settings.general")) {
+        Form {
+            Section(localizer.string("settings.general")) {
                     Toggle(
                         localizer.string("settings.launchMainWindowOnStart"),
                         isOn: Binding(
@@ -123,26 +115,17 @@ struct SettingsView: View {
                         isShowingClearConfirmation = true
                     }
 
-                    if let historyErrorMessage = runtime.historyErrorMessage {
-                        Text(historyErrorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                if let historyErrorMessage = runtime.historyErrorMessage {
+                    Text(historyErrorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-            }
-                .formStyle(.grouped)
-                .scrollDisabled(true)
-                .scrollIndicators(.hidden)
-                .background(SettingsFormScrollBarDisabler())
-
-            case .compatibility:
-                ScrollView {
-                    CompatibilityView(compact: true)
-                        .padding(16)
-                }
-                .scrollIndicators(.hidden)
             }
         }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .scrollIndicators(.hidden)
+        .background(SettingsFormScrollBarDisabler())
         .frame(width: 560, height: 496)
         .alert(localizer.string("settings.clearCurrentSessionHistory.confirmTitle"), isPresented: $isShowingClearConfirmation) {
             Button(localizer.string("action.clear"), role: .destructive) {

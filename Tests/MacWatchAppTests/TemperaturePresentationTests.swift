@@ -899,7 +899,8 @@ final class TemperaturePresentationTests: XCTestCase {
             deviceContext: supportedContext
         )
         XCTAssertEqual(englishSnapshot.overviewItems.map(\.kind), [.model, .chip, .supportScope, .updatedAt])
-        XCTAssertEqual(englishSnapshot.overviewItem(.model)?.valueText, "Mac15,12")
+        XCTAssertEqual(englishSnapshot.overviewItem(.model)?.valueText, "MacBook Air 13\"")
+        XCTAssertEqual(englishSnapshot.overviewItem(.model)?.helpText, "MacBook Air 13\" (Mac15,12)")
         XCTAssertEqual(englishSnapshot.overviewItem(.model)?.tone, .info)
         XCTAssertEqual(englishSnapshot.overviewItem(.chip)?.valueText, "Apple M3")
         XCTAssertEqual(englishSnapshot.overviewItem(.chip)?.tone, .indigo)
@@ -920,6 +921,8 @@ final class TemperaturePresentationTests: XCTestCase {
             deviceContext: unsupportedContext
         )
         XCTAssertEqual(chineseSnapshot.overviewItem(.model)?.label, "机型")
+        XCTAssertEqual(chineseSnapshot.overviewItem(.model)?.valueText, "MacBook Pro 14\"")
+        XCTAssertEqual(chineseSnapshot.overviewItem(.model)?.helpText, "MacBook Pro 14\" (Mac14,9)")
         XCTAssertEqual(chineseSnapshot.overviewItem(.chip)?.label, "芯片")
         XCTAssertEqual(chineseSnapshot.overviewItem(.supportScope)?.label, "兼容范围")
         XCTAssertEqual(chineseSnapshot.overviewItem(.supportScope)?.valueText, "不在范围内")
@@ -940,7 +943,6 @@ final class TemperaturePresentationTests: XCTestCase {
 
     func testNewUILocalizationKeysResolveInChineseAndEnglish() {
         let keys = [
-            "settings.tab.general",
             "compatibility.column.device",
             "compatibility.column.source",
             "compatibility.column.rawKey",

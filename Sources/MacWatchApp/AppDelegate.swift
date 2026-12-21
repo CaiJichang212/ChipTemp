@@ -15,7 +15,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarController: MenuBarController?
     private var mainWindow: NSWindow?
     private var settingsWindow: NSWindow?
-    private var settingsToolbarController: SettingsWindowToolbarController?
     private var observers: [NSObjectProtocol] = []
     let runtime: MacWatchRuntime
     private lazy var appMenuController = AppMenuController(
@@ -264,7 +263,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let localizer = runtime.localizer
         mainWindow?.title = localizer.string("window.main.title")
         settingsWindow?.title = localizer.string("window.settings.title")
-        settingsToolbarController?.refreshLabels(localizer: localizer)
     }
 
     private func showMainWindow() {
@@ -304,19 +302,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        let toolbarController = SettingsWindowToolbarController(localizer: runtime.localizer)
-        settingsToolbarController = toolbarController
-
         let hostingController = NSHostingController(
             rootView: RuntimeLocalizedRoot {
-                SettingsView(tabController: toolbarController)
+                SettingsView()
             }
                 .environmentObject(runtime)
         )
         let window = NSWindow(contentViewController: hostingController)
         window.title = runtime.localizer.string("window.settings.title")
-        window.toolbar = toolbarController.toolbar
-        window.toolbarStyle = .preference
         let contentSize = NSSize(width: 560, height: 496)
         window.setContentSize(contentSize)
         window.contentMinSize = contentSize

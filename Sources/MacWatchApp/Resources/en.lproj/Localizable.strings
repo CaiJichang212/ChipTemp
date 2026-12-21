@@ -52,7 +52,6 @@
 "settings.refreshInterval" = "Refresh Interval";
 "settings.defaultTrendRange" = "Default Trend Range";
 "settings.menuBarMetric" = "Menu Bar Metric";
-"settings.compatibility" = "Compatibility";
 "settings.history" = "History";
 "settings.clearCurrentSessionHistory" = "Clear Current Session History";
 "settings.clearCurrentSessionHistory.confirmTitle" = "Clear current session history?";
@@ -143,7 +142,6 @@
 "reason.detectFailed" = "ChipTemp could not determine device support.";
 "reason.historyCleared" = "Current session history was cleared.";
 
-"settings.tab.general" = "General";
 "compatibility.column.device" = "Device";
 "compatibility.column.source" = "Source";
 "compatibility.column.rawKey" = "Raw Key";

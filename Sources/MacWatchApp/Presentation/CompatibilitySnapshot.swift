@@ -22,10 +22,29 @@ struct CompatibilityOverviewItem: Identifiable, Equatable {
     let iconName: String
     let label: String
     let valueText: String
+    let helpText: String
     let isPlaceholder: Bool
     let tone: Tone
 
     var id: Kind { kind }
+
+    init(
+        kind: Kind,
+        iconName: String,
+        label: String,
+        valueText: String,
+        helpText: String? = nil,
+        isPlaceholder: Bool,
+        tone: Tone
+    ) {
+        self.kind = kind
+        self.iconName = iconName
+        self.label = label
+        self.valueText = valueText
+        self.helpText = helpText ?? valueText
+        self.isPlaceholder = isPlaceholder
+        self.tone = tone
+    }
 }
 
 struct CompatibilitySnapshot: Equatable {
@@ -128,14 +147,16 @@ struct CompatibilitySnapshot: Equatable {
             )
         }
 
+        let modelDisplayText = deviceContext?.readableModelName
         overviewItems = [
             CompatibilityOverviewItem(
                 kind: .model,
                 iconName: "laptopcomputer",
                 label: localizer.string("compatibility.meta.model"),
-                valueText: deviceContext?.modelIdentifier ?? "--",
-                isPlaceholder: deviceContext?.modelIdentifier == nil,
-                tone: deviceContext?.modelIdentifier != nil ? .info : .neutral
+                valueText: modelDisplayText ?? "--",
+                helpText: deviceContext?.modelHelpText ?? "--",
+                isPlaceholder: modelDisplayText == nil,
+                tone: modelDisplayText != nil ? .info : .neutral
             ),
             CompatibilityOverviewItem(
                 kind: .chip,

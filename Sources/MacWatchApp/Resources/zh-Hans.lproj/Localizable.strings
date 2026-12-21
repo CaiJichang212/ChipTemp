@@ -52,7 +52,6 @@
 "settings.refreshInterval" = "刷新间隔";
 "settings.defaultTrendRange" = "默认趋势范围";
 "settings.menuBarMetric" = "菜单栏指标";
-"settings.compatibility" = "兼容性";
 "settings.history" = "历史";
 "settings.clearCurrentSessionHistory" = "清除当前会话历史";
 "settings.clearCurrentSessionHistory.confirmTitle" = "清除当前会话历史？";
@@ -143,7 +142,6 @@
 "reason.detectFailed" = "芯温无法确定设备兼容性。";
 "reason.historyCleared" = "当前会话历史已清除。";
 
-"settings.tab.general" = "通用";
 "compatibility.column.device" = "设备";
 "compatibility.column.source" = "数据来源";
 "compatibility.column.rawKey" = "原始键";

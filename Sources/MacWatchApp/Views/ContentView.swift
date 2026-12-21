@@ -115,7 +115,7 @@ struct ContentView: View {
                     onOpenCompatibility: { selection = .compatibility }
                 )
             case .compatibility:
-                CompatibilityView(compact: false) { domain in
+                CompatibilityView { domain in
                     selection = .detail(domain)
                 }
             case let .detail(domain):

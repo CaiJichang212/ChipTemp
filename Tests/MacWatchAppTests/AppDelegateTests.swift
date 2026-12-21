@@ -87,20 +87,11 @@ final class AppDelegateTests: XCTestCase {
 
         NSApp.sendAction(settingsItem.action!, to: settingsItem.target, from: nil)
         XCTAssertTrue(firstWindow.isVisible)
-        XCTAssertEqual(firstWindow.toolbarStyle, .preference)
-        let toolbar = try XCTUnwrap(firstWindow.toolbar)
-        XCTAssertEqual(toolbar.items.count, 2)
-        XCTAssertEqual(toolbar.items.map(\.label), ["General", "Compatibility"])
-        for item in toolbar.items {
-            let img = try XCTUnwrap(item.image)
-            XCTAssertTrue(img.isTemplate)
-            XCTAssertEqual(img.size, NSSize(width: 24, height: 24))
-        }
+        XCTAssertNil(firstWindow.toolbar)
 
         appDelegate.runtime.updateSettings { $0.language = .zhHans }
         try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(firstWindow.title, "设置")
-        XCTAssertEqual(toolbar.items.map(\.label), ["通用", "兼容性"])
     }
 
     @MainActor

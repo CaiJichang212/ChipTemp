@@ -38,8 +38,9 @@ struct FirstRunGuideView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 12) {
-                        Text(localizer.string("firstRun.model", context.modelIdentifier ?? "--"))
+                        Text(localizer.string("firstRun.model", context.readableModelName ?? "--"))
                             .font(.footnote)
+                            .help(context.modelHelpText ?? "--")
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                         Text(localizer.string("firstRun.chip", context.chipName ?? "--"))

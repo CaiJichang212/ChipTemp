@@ -89,10 +89,12 @@ fastlane/test_output
 .env
 .env.local
 
-# Codex / OpenSpec 本地工具运行时
+# Codex / OpenSpec / Agent 本地工具配置与运行时
 .codex/openspec-runtime/
 .codex/openspec/
 .codex/skills/openspec-*
+.agents/
+.mcp.json
 
 # Vendor 子模块
 # (Vendor/Stats 目录下的 .gitignore 由子模块自身管理)

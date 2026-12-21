@@ -6,7 +6,6 @@ struct CompatibilityView: View {
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var runtime: MacWatchRuntime
 
-    let compact: Bool
     var onSelectMetric: ((TemperatureDomain) -> Void)? = nil
 
     var body: some View {
@@ -17,77 +16,51 @@ struct CompatibilityView: View {
             deviceContext: runtime.firstRunGuideContext
         )
 
-        if compact {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center, spacing: 7) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 8) {
                     Image(systemName: "checklist")
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.system(size: 20, weight: .medium))
                         .foregroundStyle(.secondary)
                         .symbolRenderingMode(.hierarchical)
 
                     Text(localizer.string("compatibility.title"))
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 20, weight: .semibold))
                         .lineLimit(1)
 
                     Spacer(minLength: 8)
 
-                    availableBadge(snapshot: snapshot, localizer: localizer, size: .compact)
+                    availableBadge(snapshot: snapshot, localizer: localizer)
                 }
 
-                CompatibilityOverviewBarView(items: snapshot.overviewItems, compact: true)
+                CompatibilityOverviewBarView(items: snapshot.overviewItems)
 
-                compatibilityTable(snapshot: snapshot, localizer: localizer, compact: true)
+                compatibilityTable(snapshot: snapshot, localizer: localizer)
             }
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .center, spacing: 8) {
-                        Image(systemName: "checklist")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .symbolRenderingMode(.hierarchical)
-
-                        Text(localizer.string("compatibility.title"))
-                            .font(.system(size: 20, weight: .semibold))
-                            .lineLimit(1)
-
-                        Spacer(minLength: 8)
-
-                        availableBadge(snapshot: snapshot, localizer: localizer, size: .regular)
-                    }
-
-                    CompatibilityOverviewBarView(items: snapshot.overviewItems, compact: false)
-
-                    compatibilityTable(snapshot: snapshot, localizer: localizer, compact: false)
-                }
-                .padding(18)
-                .frame(maxWidth: 920)
-                .frame(maxWidth: .infinity)
-            }
-            .navigationTitle(localizer.string("compatibility.title"))
+            .padding(18)
+            .frame(maxWidth: 920)
+            .frame(maxWidth: .infinity)
         }
+        .navigationTitle(localizer.string("compatibility.title"))
     }
 
     private func availableBadge(
         snapshot: CompatibilitySnapshot,
-        localizer: AppLocalizer,
-        size: TemperatureStatusBadge.Size
+        localizer: AppLocalizer
     ) -> some View {
         let isAllHealthy = snapshot.totalCount > 0 && snapshot.healthyCount == snapshot.totalCount
         return TemperatureStatusBadge(
             text: localizer.string("dashboard.available", snapshot.healthyCount, snapshot.totalCount),
             tone: isAllHealthy ? .healthy : .warning,
-            size: size
+            size: .regular
         )
     }
 
     private func compatibilityTable(
         snapshot: CompatibilitySnapshot,
-        localizer: AppLocalizer,
-        compact: Bool
+        localizer: AppLocalizer
     ) -> some View {
         let metrics = CompatibilityTableMetrics(
-            compact: compact,
             showsDisclosure: onSelectMetric != nil
         )
 
@@ -120,7 +93,6 @@ struct CompatibilityView: View {
 
                 CompatibilityTableRowView(
                     row: row,
-                    compact: compact,
                     metrics: metrics,
                     localizer: localizer,
                     onSelect: onSelectMetric.map { handler in
@@ -135,23 +107,19 @@ struct CompatibilityView: View {
 }
 
 private struct CompatibilityTableMetrics {
-    let compact: Bool
     let showsDisclosure: Bool
 
-    var columnSpacing: CGFloat { compact ? 12 : 16 }
-    var horizontalPadding: CGFloat { compact ? 12 : 16 }
-    var headerVerticalPadding: CGFloat { compact ? 8 : 10 }
-    var rowVerticalPadding: CGFloat { compact ? 9 : 12 }
-    var headerFontSize: CGFloat { compact ? 11.5 : 12 }
+    let columnSpacing: CGFloat = 16
+    let horizontalPadding: CGFloat = 16
+    let headerVerticalPadding: CGFloat = 10
+    let rowVerticalPadding: CGFloat = 12
+    let headerFontSize: CGFloat = 12
 
-    var deviceMinWidth: CGFloat { compact ? 108 : 126 }
-    var sourceMinWidth: CGFloat { compact ? 126 : 148 }
-    var rawKeyMinWidth: CGFloat { compact ? 102 : 120 }
+    let deviceMinWidth: CGFloat = 126
+    let sourceMinWidth: CGFloat = 148
+    let rawKeyMinWidth: CGFloat = 120
     var statusWidth: CGFloat {
-        if compact {
-            return 92
-        }
-        return showsDisclosure ? 114 : 98
+        showsDisclosure ? 114 : 98
     }
 }
 
@@ -159,7 +127,6 @@ private struct CompatibilityOverviewBarView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let items: [CompatibilityOverviewItem]
-    let compact: Bool
 
     var body: some View {
         HStack(spacing: 0) {
@@ -180,42 +147,42 @@ private struct CompatibilityOverviewBarView: View {
 
     private func overviewCell(for item: CompatibilityOverviewItem) -> some View {
         let accent = accentColor(for: item.tone)
-        let iconBoxSize: CGFloat = compact ? 24 : 28
-        let iconCornerRadius: CGFloat = compact ? 6 : 7
-        let iconFontSize: CGFloat = compact ? 12 : 13.5
-        let labelFontSize: CGFloat = compact ? 10.5 : 11
-        let valueFontSize: CGFloat = compact ? 12 : 13
 
-        return HStack(alignment: .center, spacing: compact ? 8 : 9) {
+        return HStack(alignment: .center, spacing: 9) {
             ZStack {
-                RoundedRectangle(cornerRadius: iconCornerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(accent.opacity(colorScheme == .dark ? 0.16 : 0.12))
-                    .frame(width: iconBoxSize, height: iconBoxSize)
+                    .frame(width: 28, height: 28)
 
                 Image(systemName: item.iconName)
-                    .font(.system(size: iconFontSize, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(accent)
             }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.label)
-                    .font(.system(size: labelFontSize, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
 
                 Text(item.valueText)
-                    .font(.system(size: valueFontSize, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(valueForegroundColor(for: item))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .help(item.valueText)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, compact ? 9 : 12)
-        .padding(.vertical, compact ? 8 : 10)
+        .frame(
+            minWidth: item.kind == .model ? 168 : nil,
+            maxWidth: .infinity,
+            alignment: .leading
+        )
+        .layoutPriority(item.kind == .model ? 1 : 0)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .help(item.helpText)
     }
 
     private func accentColor(for tone: CompatibilityOverviewItem.Tone) -> Color {
@@ -263,7 +230,6 @@ private struct CompatibilityTableRowView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let row: CompatibilitySnapshot.Row
-    let compact: Bool
     let metrics: CompatibilityTableMetrics
     let localizer: AppLocalizer
     let onSelect: (() -> Void)?
@@ -295,10 +261,6 @@ private struct CompatibilityTableRowView: View {
     }
 
     private var rowContent: some View {
-        let iconBoxSize: CGFloat = compact ? 24 : 28
-        let iconCornerRadius: CGFloat = compact ? 6 : 7
-        let iconFontSize: CGFloat = compact ? 12.5 : 14
-        let iconGap: CGFloat = compact ? 8 : 10
         let iconTint = row.isHealthy
             ? Color.accentColor
             : TemperatureThermalPalette.color(for: .warm, colorScheme: colorScheme)
@@ -306,29 +268,29 @@ private struct CompatibilityTableRowView: View {
             ? (colorScheme == .dark ? 0.16 : 0.11)
             : (colorScheme == .dark ? 0.16 : 0.12)
 
-        return VStack(alignment: .leading, spacing: compact ? 4 : 5) {
+        return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: metrics.columnSpacing) {
-                HStack(spacing: iconGap) {
+                HStack(spacing: 10) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: iconCornerRadius, style: .continuous)
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .fill(iconTint.opacity(iconFillOpacity))
-                            .frame(width: iconBoxSize, height: iconBoxSize)
+                            .frame(width: 28, height: 28)
 
                         Image(systemName: TemperatureDomainIcon.systemName(for: row.domain))
-                            .font(.system(size: iconFontSize, weight: .medium))
+                            .font(.system(size: 14, weight: .medium))
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(iconTint)
                     }
 
                     Text(row.title)
-                        .font(.system(size: compact ? 13 : 14, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                 }
                 .frame(minWidth: metrics.deviceMinWidth, maxWidth: .infinity, alignment: .leading)
 
                 Text(row.sourceText)
-                    .font(.system(size: compact ? 12 : 13))
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -337,17 +299,17 @@ private struct CompatibilityTableRowView: View {
                 Group {
                     if let rawKey = row.rawKey {
                         Text(rawKey)
-                            .font(.system(size: compact ? 11.5 : 12, weight: .medium, design: .monospaced))
+                            .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(.primary.opacity(0.85))
                             .lineLimit(1)
                             .truncationMode(.middle)
-                            .padding(.horizontal, compact ? 7 : 8)
-                            .padding(.vertical, compact ? 2.5 : 3)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
                             .background(TemperatureSurfaceTokens.subtlePillFill(for: colorScheme), in: Capsule())
                             .help(rawKey)
                     } else {
                         Text("—")
-                            .font(.system(size: compact ? 12 : 13))
+                            .font(.system(size: 13))
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -357,7 +319,7 @@ private struct CompatibilityTableRowView: View {
                     TemperatureStatusBadge(
                         text: row.statusText,
                         tone: row.isHealthy ? .healthy : .warning,
-                        size: compact ? .compact : .regular
+                        size: .regular
                     )
 
                     if onSelect != nil {
@@ -371,9 +333,9 @@ private struct CompatibilityTableRowView: View {
 
             if let abnormalReason = row.abnormalReasonText {
                 Text(abnormalReason)
-                    .font(.system(size: compact ? 11.5 : 12))
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                    .padding(.leading, compact ? 32 : 38)
+                    .padding(.leading, 38)
             }
         }
         .padding(.horizontal, metrics.horizontalPadding)
