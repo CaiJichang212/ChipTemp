@@ -23,6 +23,7 @@
   </p>
 
   <p>
+    <a href="#screenshots">Screenshots</a> •
     <a href="#features">Features</a> •
     <a href="#architecture">Architecture</a> •
     <a href="#comparison">Comparison</a> •
@@ -37,6 +38,48 @@
 ---
 
 > **One-liner**: Read-only Apple Silicon temperature telemetry → validated, scheduled, and gap-aware via `MacWatchCore` → presented cleanly in the macOS menu bar, Popup, and Dashboard.
+
+<a id="screenshots"></a>
+## 🖼️ Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="60%">
+      <img src="assets/App界面-总览.png" alt="ChipTemp Dashboard Overview" width="100%" />
+      <br />
+      <sub><strong>Dashboard Overview</strong>: Hottest reading, per-domain cards, and 1-hour trend at a glance</sub>
+    </td>
+    <td align="center" width="40%">
+      <img src="assets/App界面-主弹窗.png" alt="ChipTemp Menu Bar Popup" width="240" />
+      <br />
+      <sub><strong>Menu Bar Popup</strong>: Compact status-bar popover for instant thermal checks</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="assets/App界面-设备-CPU.png" alt="CPU Temperature Detail & Trend" width="100%" />
+      <br />
+      <sub><strong>CPU Detail &amp; Trend</strong>: Hottest/average toggle, peak stats, raw SMC key, and time-range chart</sub>
+    </td>
+    <td align="center">
+      <img src="assets/App界面-设备-电池.png" alt="Battery Temperature Detail & Trend" width="100%" />
+      <br />
+      <sub><strong>Battery Detail &amp; Trend</strong>: Read-only IORegistry telemetry with interval and sample metadata</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="assets/App界面-兼容性.png" alt="Compatibility & Capability Detection" width="100%" />
+      <br />
+      <sub><strong>Compatibility</strong>: Mac model &amp; chip detection, sensor sources, raw keys, and live status</sub>
+    </td>
+    <td align="center">
+      <img src="assets/App界面-设置.png" alt="ChipTemp Settings" width="380" />
+      <br />
+      <sub><strong>Settings</strong>: Instant language/appearance switching, units, refresh interval, and session history reset</sub>
+    </td>
+  </tr>
+</table>
 
 <a id="features"></a>
 ## ✨ Features
@@ -161,6 +204,7 @@ MacWatch/
 │   └── StatsAdapterTests/
 ├── Vendor/
 │   └── Stats/                # Read-only upstream reference (Git submodule)
+├── assets/                   # App interface screenshots
 ├── docs/
 │   ├── brand/                # Brand guidelines, vector Logo Kit & macOS AppIcon.icns
 │   ├── origin/               # Requirements, architecture, retrospective & Stats reuse strategy

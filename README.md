@@ -23,6 +23,7 @@
   </p>
 
   <p>
+    <a href="#screenshots">界面预览</a> •
     <a href="#features">核心特性</a> •
     <a href="#architecture">架构流程</a> •
     <a href="#comparison">设计对比</a> •
@@ -37,6 +38,48 @@
 ---
 
 > **一句话定位**：只读采集 Apple Silicon 硬件温度传感器 → 经 `MacWatchCore` 校验、调度与缺口感知存储 → 在原生 macOS 菜单栏、Popup 与 Dashboard 中低能耗实时呈现与趋势回看。
+
+<a id="screenshots"></a>
+## 🖼️ 界面预览
+
+<table>
+  <tr>
+    <td align="center" width="60%">
+      <img src="assets/App界面-总览.png" alt="芯温总览 Dashboard" width="100%" />
+      <br />
+      <sub><strong>总览（Dashboard）</strong>：实时汇总最高温度、各硬件域读数与近 1 小时趋势</sub>
+    </td>
+    <td align="center" width="40%">
+      <img src="assets/App界面-主弹窗.png" alt="芯温菜单栏主弹窗 Popup" width="240" />
+      <br />
+      <sub><strong>菜单栏弹窗（Popup）</strong>：常驻菜单栏，一键速览全域温度</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="assets/App界面-设备-CPU.png" alt="CPU 温度详情与趋势" width="100%" />
+      <br />
+      <sub><strong>CPU 详情与趋势</strong>：最高/平均切换、峰值统计、原始 SMC 键与多时段曲线</sub>
+    </td>
+    <td align="center">
+      <img src="assets/App界面-设备-电池.png" alt="电池温度详情与趋势" width="100%" />
+      <br />
+      <sub><strong>电池详情与趋势</strong>：IORegistry 只读采集、采样间隔与区间统计</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="assets/App界面-兼容性.png" alt="兼容性与传感器能力检测" width="100%" />
+      <br />
+      <sub><strong>兼容性检测</strong>：机型与芯片识别、各温度源原始键与可用状态一览</sub>
+    </td>
+    <td align="center">
+      <img src="assets/App界面-设置.png" alt="芯温设置窗口" width="380" />
+      <br />
+      <sub><strong>偏好设置</strong>：语言/外观即时切换、单位、刷新间隔、菜单栏指标与会话历史清理</sub>
+    </td>
+  </tr>
+</table>
 
 <a id="features"></a>
 ## ✨ 核心特性
@@ -161,6 +204,7 @@ MacWatch/
 │   └── StatsAdapterTests/
 ├── Vendor/
 │   └── Stats/                # 只读上游源码参考（Git submodule）
+├── assets/                   # 应用界面截图
 ├── docs/
 │   ├── brand/                # 品牌规范、纯矢量 Logo 套件与 macOS AppIcon.icns
 │   ├── origin/               # 需求、架构、开发复盘与 Stats 复用文档
