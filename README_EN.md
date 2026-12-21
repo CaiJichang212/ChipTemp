@@ -1,5 +1,6 @@
 <div align="center">
-  <h1>MacWatch</h1>
+  <img src="docs/brand/kit/macos/chiptemp-macos-appicon-1024.png" alt="ChipTemp Logo" width="120" />
+  <h1>ChipTemp</h1>
   <p>
     <strong>Lightweight local temperature monitor for Apple Silicon MacBook Air — offline-first, read-only, native macOS.</strong>
   </p>
@@ -65,14 +66,14 @@ flowchart LR
     S2 -.->|Isolation Gate| S5["verify_stats_boundary.sh\nStatic Boundary Scan"]
 ```
 
-- **UI Layer (`MacWatchApp`)** accesses only MacWatch's own runtime, store, repository, and settings — never IOKit, SMC, IOReport, DiskArbitration, SQLite, networking, or `Vendor/Stats`.
+- **UI Layer (`MacWatchApp`)** accesses only ChipTemp's own runtime, store, repository, and settings — never IOKit, SMC, IOReport, DiskArbitration, SQLite, networking, or `Vendor/Stats` (external branding is **ChipTemp** / **芯温** in Simplified Chinese, while internal SwiftPM target names remain `MacWatchApp` / `MacWatchCore`).
 - **Core Layer (`MacWatchCore`)** stores all temperatures internally in Celsius and converts at presentation time; one failing probe never crashes the app or impacts other metrics.
 - **Adapter Layer (`StatsAdapter` + `StatsAdapterIOHID`)** is strictly read-only: no database writes, no notifications, no networking, and no UI state.
 
 <a id="comparison"></a>
 ## ⚡ Design Comparison
 
-| Aspect | Full-Featured System Suites | MacWatch |
+| Aspect | Full-Featured System Suites | ChipTemp |
 | :--- | :--- | :--- |
 | **Scope** | Heavy CPU/RAM/network/process monitors running constantly | Focused Apple Silicon temperature pipeline (5 / 10 / 30s intervals) |
 | **Privileges** | Often installs privileged helpers, SMC write tools, or daemons | **Strictly read-only**: no helper, no fan control, no SMC writes |
@@ -119,8 +120,8 @@ git submodule update --init --recursive
 | :--- | :--- |
 | `./scripts/build.sh` | Run `swift build` |
 | `./scripts/test.sh` | Run `swift test` followed by `./scripts/verify_stats_boundary.sh` |
-| `./scripts/run.sh` | Package and launch debug `dist/MacWatch.app` |
-| `./scripts/package_app.sh` | Build `.app` bundle (`--configuration debug\|release`, `--skip-build`, `--binary`, `--output`) |
+| `./scripts/run.sh` | Package and launch debug `dist/ChipTemp.app` |
+| `./scripts/package_app.sh` | Build `dist/ChipTemp.app` bundle (`--configuration debug\|release`, `--skip-build`, `--binary`, `--output`) |
 | `./scripts/probe_temperature_once.sh` | Run one real hardware temperature probe emitting JSON Lines |
 | `./scripts/run_stage7_acceptance.sh` | Execute Stage 7 acceptance suite and write `dist/stage7-summary.json` |
 | `./scripts/preflight_distribution.sh` | Verify signing, notarization config, and Gatekeeper status (`--identity`, `--notary-profile`) |
@@ -161,6 +162,7 @@ MacWatch/
 ├── Vendor/
 │   └── Stats/                # Read-only upstream reference (Git submodule)
 ├── docs/
+│   ├── brand/                # Brand guidelines, vector Logo Kit & macOS AppIcon.icns
 │   ├── origin/               # Requirements, architecture, retrospective & Stats reuse strategy
 │   ├── architecture/         # Boundary rules & temperature source audit
 │   └── superpowers/plans/    # Stage implementation plans
@@ -210,7 +212,7 @@ Key documentation:
 - [Stats Boundary Notes (ZH)](./docs/architecture/stats-boundary.md)
 - [Engineering Retrospective (ZH)](./docs/origin/MacWatch_开发复盘与可复用工程经验.md)
 
-If MacWatch is useful to you, consider giving it a **Star ⭐**!
+If ChipTemp is useful to you, consider giving it a **Star ⭐**!
 
 [![Star History Chart](https://api.star-history.com/svg?repos=CaiJichang212/MacWatch&type=Date)](https://star-history.com/#CaiJichang212/MacWatch&Date)
 

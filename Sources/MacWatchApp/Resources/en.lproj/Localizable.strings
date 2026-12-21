@@ -1,9 +1,9 @@
-"window.main.title" = "MacWatch";
+"window.main.title" = "ChipTemp";
 "window.settings.title" = "Settings";
 
-"menu.app.title" = "MacWatch";
+"menu.app.title" = "ChipTemp";
 "menu.app.settings" = "Settings…";
-"menu.app.quit" = "Quit MacWatch";
+"menu.app.quit" = "Quit ChipTemp";
 "menu.window.title" = "Window";
 "menu.window.close" = "Close Window";
 
@@ -79,7 +79,7 @@
 "action.cancel" = "Cancel";
 
 "firstRun.title" = "Before You Start";
-"firstRun.intro" = "MacWatch MVP is running. By default, the app only reads local temperature data and does not export, upload, or connect to the network.";
+"firstRun.intro" = "ChipTemp MVP is running. By default, the app only reads local temperature data and does not export, upload, or connect to the network.";
 "firstRun.deviceRecognition" = "Device Detection";
 "firstRun.model" = "Model: %@";
 "firstRun.chip" = "Chip: %@";
@@ -125,7 +125,7 @@
 "status.menuBar.stale" = "stale";
 
 "reason.unsupported" = "This temperature metric is not supported on this Mac.";
-"reason.readFailed" = "MacWatch could not read the latest temperature.";
+"reason.readFailed" = "ChipTemp could not read the latest temperature.";
 "reason.stale" = "The latest reading has expired.";
 "reason.temperatureUnavailable" = "No readable temperature value is available.";
 "reason.noReadableTemperature" = "No readable temperature source is available right now.";
@@ -135,5 +135,5 @@
 "reason.historyWriteFailed" = "The latest reading could not be persisted to local history.";
 "reason.sleep" = "Sampling is paused while the Mac sleeps.";
 "reason.wake" = "Sampling is resuming after wake.";
-"reason.detectFailed" = "MacWatch could not determine device support.";
+"reason.detectFailed" = "ChipTemp could not determine device support.";
 "reason.historyCleared" = "Current session history was cleared.";

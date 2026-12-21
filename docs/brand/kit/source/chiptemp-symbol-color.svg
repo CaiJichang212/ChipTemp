@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">ChipTemp symbol</title>
+  <g id="symbol">
+    <path fill="#16191D" d="M 24 58 A 34 34 0 0 1 58 24 H 114 A 8 8 0 0 1 122 32 V 62 A 8 8 0 0 1 114 70 H 84 A 14 14 0 0 0 70 84 V 170.51 A 6 6 0 0 0 71.76 174.76 L 81.24 184.24 A 6 6 0 0 0 85.49 186 H 172 A 14 14 0 0 0 186 172 V 162 A 8 8 0 0 1 194 154 H 224 A 8 8 0 0 1 232 162 V 198 A 34 34 0 0 1 198 232 H 68.14 A 10 10 0 0 1 61.07 229.07 L 26.93 194.93 A 10 10 0 0 1 24 187.86 Z"/>
+    <path fill="#E85D2A" fill-rule="evenodd" d="M 188 22 A 46 46 0 1 1 188 114 A 46 46 0 1 1 188 22 Z M 188 49 A 19 19 0 1 0 188 87 A 19 19 0 1 0 188 49 Z"/>
+  </g>
+</svg>

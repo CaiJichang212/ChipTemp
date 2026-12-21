@@ -32,7 +32,7 @@ if [[ "${MACWATCH_TEST_SKIP_BUILD:-0}" != "1" ]]; then
     scripts/package_app.sh --configuration "$CONFIGURATION" >/dev/null
 fi
 
-BUNDLE_PATH="$ROOT_DIR/dist/MacWatch.app"
+BUNDLE_PATH="$ROOT_DIR/dist/ChipTemp.app"
 BUNDLE_BINARY="$BUNDLE_PATH/Contents/MacOS/MacWatchApp"
 
 logical_cpu_count() {

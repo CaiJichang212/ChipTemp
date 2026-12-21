@@ -361,7 +361,11 @@ final class TemperaturePresentationTests: XCTestCase {
         )
 
         XCTAssertEqual(row.rawKey, "A, B, C")
-        XCTAssertEqual(row.reasonText, "MacWatch could not read the latest temperature.")
+        XCTAssertEqual(row.reasonText, "ChipTemp could not read the latest temperature.")
+        XCTAssertEqual(
+            TemperatureFormatter.reasonText(sample: sample, capability: nil, localizer: .chinese),
+            "芯温无法读取最新温度。"
+        )
         XCTAssertEqual(row.abnormalStatusText, "Read failed")
     }
 

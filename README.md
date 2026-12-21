@@ -1,5 +1,6 @@
 <div align="center">
-  <h1>MacWatch</h1>
+  <img src="docs/brand/kit/macos/chiptemp-macos-appicon-1024.png" alt="ChipTemp (芯温) Logo" width="120" />
+  <h1>芯温 · ChipTemp</h1>
   <p>
     <strong>面向 Apple Silicon MacBook Air 的轻量级本机温度监控工具 · 零联网、纯本地、只读采集</strong>
   </p>
@@ -65,14 +66,14 @@ flowchart LR
     S2 -.->|隔离边界| S5["verify_stats_boundary.sh\n静态边界门禁"]
 ```
 
-- **UI 层（`MacWatchApp`）**仅访问自有 runtime、store、repository 与 settings，不直接接触 IOKit、SMC、IOReport、DiskArbitration、SQLite 或 `Vendor/Stats`。
+- **UI 层（`MacWatchApp`）**仅访问自有 runtime、store、repository 与 settings，不直接接触 IOKit、SMC、IOReport、DiskArbitration、SQLite 或 `Vendor/Stats`（外显产品品牌已迁移为 **芯温 / ChipTemp**，内部 SwiftPM target 保持 `MacWatchApp` / `MacWatchCore` 既有模块名）。
 - **核心层（`MacWatchCore`）**内部统一采用摄氏度，UI 层按用户设置转换摄氏/华氏；单个采集器失败不影响其他指标或 App 稳定性。
 - **适配层（`StatsAdapter` + `StatsAdapterIOHID`）**仅负责只读采集，不写数据库、不发通知、不访问网络、不持有 UI 状态。
 
 <a id="comparison"></a>
 ## ⚡ 设计对比
 
-| 维度 | 传统全功能监控套件 | MacWatch |
+| 维度 | 传统全功能监控套件 | 芯温 (ChipTemp) |
 | :--- | :--- | :--- |
 | **监控范围** | CPU/内存/网络/磁盘/进程全量常驻，背景开销高 | 聚焦 Apple Silicon 本机温度主链路，低能耗采样（5/10/30 秒可调） |
 | **权限与安全** | 常需安装 privileged helper、SMC 写权限或后台 daemon | **纯只读采集**，无 privileged helper、无风扇控制、无 SMC 写操作 |
@@ -119,8 +120,8 @@ git submodule update --init --recursive
 | :--- | :--- |
 | `./scripts/build.sh` | 执行 `swift build` |
 | `./scripts/test.sh` | 执行 `swift test` 并运行 `./scripts/verify_stats_boundary.sh` |
-| `./scripts/run.sh` | 打包并打开调试版 `dist/MacWatch.app` |
-| `./scripts/package_app.sh` | 生成 `.app` bundle（默认 debug，支持 `--configuration release`、`--skip-build`、`--binary`、`--output`） |
+| `./scripts/run.sh` | 打包并打开调试版 `dist/ChipTemp.app` |
+| `./scripts/package_app.sh` | 生成 `dist/ChipTemp.app`（默认 debug，支持 `--configuration release`、`--skip-build`、`--binary`、`--output`） |
 | `./scripts/probe_temperature_once.sh` | 执行一次真实温度探测并输出 JSON Lines |
 | `./scripts/run_stage7_acceptance.sh` | 运行阶段 7 验收并生成 `dist/stage7-summary.json` |
 | `./scripts/preflight_distribution.sh` | 检查签名、公证配置和 Gatekeeper 状态（支持 `--identity`、`--notary-profile`） |
@@ -161,6 +162,7 @@ MacWatch/
 ├── Vendor/
 │   └── Stats/                # 只读上游源码参考（Git submodule）
 ├── docs/
+│   ├── brand/                # 品牌规范、纯矢量 Logo 套件与 macOS AppIcon.icns
 │   ├── origin/               # 需求、架构、开发复盘与 Stats 复用文档
 │   ├── architecture/         # 架构边界与温度源审计文档
 │   └── superpowers/plans/    # 阶段计划

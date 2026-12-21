@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文件是 MacWatch 仓库的项目级 agent 指令。它只保留高优先级工作约束；产品细节、架构细节和验收细节以 `docs/origin` 中的文档为准。
+本文件是 ChipTemp（中文名：芯温，原名 MacWatch；内部 SwiftPM 模块名保留 `MacWatch*`）仓库的项目级 agent 指令。它只保留高优先级工作约束；产品细节、架构细节和验收细节以 `docs/origin` 中的文档为准。
 
 ## 语言
 
@@ -97,11 +97,11 @@ MVP 不应擅自混入 Post-MVP 能力，包括但不限于：非温度资源监
 
 - `./scripts/build.sh`：执行 `swift build`。
 - `./scripts/test.sh`：执行 `swift test` 后运行 `./scripts/verify_stats_boundary.sh`。
-- `./scripts/run.sh`：打包并打开调试版 `dist/MacWatch.app`。
-- `./scripts/package_app.sh`：生成 `dist/MacWatch.app`，支持 `--configuration debug|release`、`--skip-build`、`--binary <path>`、`--output <bundle-path>`。
+- `./scripts/run.sh`：打包并打开调试版 `dist/ChipTemp.app`。
+- `./scripts/package_app.sh`：生成 `dist/ChipTemp.app`，支持 `--configuration debug|release`、`--skip-build`、`--binary <path>`、`--output <bundle-path>`。
 - `./scripts/probe_temperature_once.sh`：执行一次真实温度探测并输出 JSON Lines。
 - `./scripts/run_stage7_acceptance.sh`：运行阶段 7 验收并输出 `dist/stage7-summary.json`，支持 `--configuration debug|release` 和 `--summary-json <path>`。
-- `./scripts/preflight_distribution.sh dist/MacWatch.app`：检查分发签名、公证配置和 Gatekeeper 状态，支持 `--identity` 与 `--notary-profile`。
+- `./scripts/preflight_distribution.sh dist/ChipTemp.app`：检查分发签名、公证配置和 Gatekeeper 状态，支持 `--identity` 与 `--notary-profile`。
 
 修改 Stats 边界、采集、历史、调度、设置或 UI 展示链路时，优先运行 `./scripts/test.sh`。改动涉及 App 启动、窗口、Popup、首次启动、验收 CLI、资源/网络边界或分发预检时，再运行相关验收脚本。当前环境无法验证真实硬件温度时，明确说明未覆盖真实设备读数。
 

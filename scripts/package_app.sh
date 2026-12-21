@@ -7,7 +7,7 @@ cd "$ROOT_DIR"
 CONFIGURATION="debug"
 SKIP_BUILD=0
 CUSTOM_BINARY=""
-OUTPUT_BUNDLE="$ROOT_DIR/dist/MacWatch.app"
+OUTPUT_BUNDLE="$ROOT_DIR/dist/ChipTemp.app"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -72,6 +72,22 @@ cp "$APP_BINARY" "$MACOS_DIR/MacWatchApp"
 chmod +x "$MACOS_DIR/MacWatchApp"
 cp -R "$RESOURCE_BUNDLE" "$RESOURCES_DIR/MacWatch_MacWatchApp.bundle"
 
+APP_ICON="$ROOT_DIR/docs/brand/kit/macos/AppIcon.icns"
+if [[ -f "$APP_ICON" ]]; then
+    cp "$APP_ICON" "$RESOURCES_DIR/AppIcon.icns"
+fi
+
+mkdir -p "$RESOURCES_DIR/en.lproj" "$RESOURCES_DIR/zh-Hans.lproj"
+cat > "$RESOURCES_DIR/en.lproj/InfoPlist.strings" <<'EN_PLIST_STRINGS'
+"CFBundleDisplayName" = "ChipTemp";
+"CFBundleName" = "ChipTemp";
+EN_PLIST_STRINGS
+
+cat > "$RESOURCES_DIR/zh-Hans.lproj/InfoPlist.strings" <<'ZH_PLIST_STRINGS'
+"CFBundleDisplayName" = "芯温";
+"CFBundleName" = "芯温";
+ZH_PLIST_STRINGS
+
 cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -80,21 +96,30 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>MacWatch</string>
+    <string>ChipTemp</string>
     <key>CFBundleExecutable</key>
     <string>MacWatchApp</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
-    <string>com.macwatch.app</string>
+    <string>com.chiptemp.app</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>zh-Hans</string>
+    </array>
     <key>CFBundleName</key>
-    <string>MacWatch</string>
+    <string>ChipTemp</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
     <string>0.1.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>LSHasLocalizedDisplayName</key>
+    <true/>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSPrincipalClass</key>

@@ -116,14 +116,19 @@ final class AppMenuControllerTests: XCTestCase {
         )
 
         controller.install(localizer: .english)
+        let initialMenu = try XCTUnwrap(NSApp.mainMenu?.items.first?.submenu)
+        XCTAssertEqual(initialMenu.title, "ChipTemp")
+        XCTAssertEqual(initialMenu.item(at: 2)?.title, "Quit ChipTemp")
+
         controller.install(localizer: .chinese)
 
         let mainMenu = try XCTUnwrap(NSApp.mainMenu)
         let appMenu = try XCTUnwrap(mainMenu.items.first?.submenu)
         let windowMenu = try XCTUnwrap(mainMenu.items.last?.submenu)
 
+        XCTAssertEqual(appMenu.title, "芯温")
         XCTAssertEqual(appMenu.item(at: 0)?.title, "设置…")
-        XCTAssertEqual(appMenu.item(at: 2)?.title, "退出 MacWatch")
+        XCTAssertEqual(appMenu.item(at: 2)?.title, "退出芯温")
         XCTAssertEqual(windowMenu.item(at: 0)?.title, "关闭窗口")
     }
 }

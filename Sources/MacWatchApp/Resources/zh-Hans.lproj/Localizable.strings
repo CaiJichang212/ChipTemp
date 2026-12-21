@@ -1,9 +1,9 @@
-"window.main.title" = "MacWatch";
+"window.main.title" = "芯温";
 "window.settings.title" = "设置";
 
-"menu.app.title" = "MacWatch";
+"menu.app.title" = "芯温";
 "menu.app.settings" = "设置…";
-"menu.app.quit" = "退出 MacWatch";
+"menu.app.quit" = "退出芯温";
 "menu.window.title" = "窗口";
 "menu.window.close" = "关闭窗口";
 
@@ -79,7 +79,7 @@
 "action.cancel" = "取消";
 
 "firstRun.title" = "首次启动说明";
-"firstRun.intro" = "MacWatch MVP 已启动。应用默认只采集本机温度，不做数据导出、不上传、不联网。";
+"firstRun.intro" = "芯温 MVP 已启动。应用默认只采集本机温度，不做数据导出、不上传、不联网。";
 "firstRun.deviceRecognition" = "设备识别";
 "firstRun.model" = "机型：%@";
 "firstRun.chip" = "芯片：%@";
@@ -125,7 +125,7 @@
 "status.menuBar.stale" = "已过期";
 
 "reason.unsupported" = "当前 Mac 不支持这个温度指标。";
-"reason.readFailed" = "MacWatch 无法读取最新温度。";
+"reason.readFailed" = "芯温无法读取最新温度。";
 "reason.stale" = "最新读数已经过期。";
 "reason.temperatureUnavailable" = "当前没有可读取的温度值。";
 "reason.noReadableTemperature" = "当前没有可读取的温度来源。";
@@ -135,5 +135,5 @@
 "reason.historyWriteFailed" = "最新读数未能写入本地历史。";
 "reason.sleep" = "Mac 睡眠时采样会暂停。";
 "reason.wake" = "唤醒后采样正在恢复。";
-"reason.detectFailed" = "MacWatch 无法确定设备兼容性。";
+"reason.detectFailed" = "芯温无法确定设备兼容性。";
 "reason.historyCleared" = "当前会话历史已清除。";

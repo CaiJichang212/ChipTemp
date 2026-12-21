@@ -1,0 +1,54 @@
+{
+  "brand": "ChipTemp",
+  "tagline": "芯温 · Lightweight Apple Silicon Temperature Monitor",
+  "brief": "A native, offline-first, strictly read-only temperature monitor for Apple Silicon MacBook Air. Zero network telemetry, zero privileged helpers, zero fan control, and honest gap-aware states.",
+  "adjectives": [
+    "precise",
+    "calm",
+    "honest",
+    "silicon-native"
+  ],
+  "criteria": "Razor-sharp at 16 px in the macOS menu bar, ownable Silicon Obsidian + Thermal Copper palette distinct from blue system monitors, zero live font dependencies.",
+  "industry": "software",
+  "mockups": [
+    "readme",
+    "terminal",
+    "app-icon",
+    "favicon-tab",
+    "website",
+    "sticker"
+  ],
+  "nav": [
+    "Features",
+    "Architecture",
+    "Releases",
+    "GitHub"
+  ],
+  "brand_color": "#E85D2A",
+  "tile_color": "#16191D",
+  "greyscale": false,
+  "final": true,
+  "designer": "ChipTemp Identity System",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "Silicon Degree (°C)",
+      "symbol": "source/chiptemp-symbol-color.svg",
+      "lockup": "source/chiptemp-logo-horizontal-color.svg",
+      "stacked": "source/chiptemp-logo-stacked-color.svg",
+      "avatar": "source/chiptemp-app-tile-color.svg",
+      "symbol_on_tile": "source/chiptemp-symbol-on-dark.svg",
+      "symbol_on_dark": "source/chiptemp-symbol-on-dark.svg",
+      "lockup_on_dark": "source/chiptemp-logo-horizontal-on-dark.svg",
+      "stacked_on_dark": "source/chiptemp-logo-stacked-on-dark.svg",
+      "idea": "A chamfered Apple-Silicon package forms a bold letter C whose Pin-1 corner houses a circular thermal degree ring (°): Chip + °C + hotspot.",
+      "rationale": [
+        "Triple reading in two pure primitives: Silicon package, initial C, and Celsius (°C)",
+        "Dedicated 16 px pixel-snapped optical cut keeps the 3 px stem and degree hole crisp in the macOS menu bar",
+        "Silicon Obsidian (#16191D) + Thermal Copper (#E85D2A / #FF6B35) stands apart from blue dev tools without alarmist red",
+        "4% optically thinned reversed geometry prevents white-on-dark irradiation bloom in Dark Mode"
+      ]
+    }
+  ],
+  "recommendation": "Approved final identity direction — Silicon Degree (°C) in Silicon Obsidian and Thermal Copper."
+}

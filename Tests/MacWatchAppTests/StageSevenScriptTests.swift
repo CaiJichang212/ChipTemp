@@ -15,7 +15,7 @@ final class StageSevenScriptTests: XCTestCase {
         )
         try createFakeLocalizationBundle(nextTo: fakeBinary)
 
-        let outputBundle = tempDirectory.appendingPathComponent("MacWatch.app")
+        let outputBundle = tempDirectory.appendingPathComponent("ChipTemp.app")
         let result = try runProcess(
             executable: "/bin/bash",
             arguments: [
@@ -32,7 +32,22 @@ final class StageSevenScriptTests: XCTestCase {
 
         XCTAssertEqual(result.exitCode, 0, result.combinedOutput)
         XCTAssertTrue(FileManager.default.fileExists(atPath: outputBundle.appendingPathComponent("Contents/MacOS/MacWatchApp").path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: outputBundle.appendingPathComponent("Contents/Info.plist").path))
+        let infoPlistURL = outputBundle.appendingPathComponent("Contents/Info.plist")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: infoPlistURL.path))
+        let infoPlist = try XCTUnwrap(NSDictionary(contentsOf: infoPlistURL) as? [String: Any])
+        XCTAssertEqual(infoPlist["CFBundleDisplayName"] as? String, "ChipTemp")
+        XCTAssertEqual(infoPlist["CFBundleName"] as? String, "ChipTemp")
+        XCTAssertEqual(infoPlist["CFBundleIdentifier"] as? String, "com.chiptemp.app")
+        XCTAssertEqual(infoPlist["CFBundleIconFile"] as? String, "AppIcon")
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: outputBundle.appendingPathComponent("Contents/Resources/AppIcon.icns").path
+        ))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: outputBundle.appendingPathComponent("Contents/Resources/en.lproj/InfoPlist.strings").path
+        ))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: outputBundle.appendingPathComponent("Contents/Resources/zh-Hans.lproj/InfoPlist.strings").path
+        ))
         XCTAssertTrue(FileManager.default.fileExists(
             atPath: outputBundle.appendingPathComponent("Contents/Resources/MacWatch_MacWatchApp.bundle/en.lproj/Localizable.strings").path
         ))
@@ -54,7 +69,7 @@ final class StageSevenScriptTests: XCTestCase {
         )
         try createFakeLocalizationBundle(nextTo: fakeBinary)
 
-        let outputBundle = tempDirectory.appendingPathComponent("MacWatch.app")
+        let outputBundle = tempDirectory.appendingPathComponent("ChipTemp.app")
         let result = try runProcess(
             executable: "/bin/bash",
             arguments: [
@@ -101,7 +116,7 @@ final class StageSevenScriptTests: XCTestCase {
                 "--binary",
                 fakeBinary.path,
                 "--output",
-                tempDirectory.appendingPathComponent("MacWatch.app").path,
+                tempDirectory.appendingPathComponent("ChipTemp.app").path,
             ],
             currentDirectoryURL: rootURL,
             timeout: 10
@@ -116,7 +131,7 @@ final class StageSevenScriptTests: XCTestCase {
         let tempDirectory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: tempDirectory) }
 
-        let bundleURL = tempDirectory.appendingPathComponent("MacWatch.app")
+        let bundleURL = tempDirectory.appendingPathComponent("ChipTemp.app")
         try FileManager.default.createDirectory(
             at: bundleURL.appendingPathComponent("Contents/MacOS"),
             withIntermediateDirectories: true
@@ -149,7 +164,7 @@ final class StageSevenScriptTests: XCTestCase {
         let tempDirectory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: tempDirectory) }
 
-        let bundleURL = tempDirectory.appendingPathComponent("MacWatch.app")
+        let bundleURL = tempDirectory.appendingPathComponent("ChipTemp.app")
         try FileManager.default.createDirectory(
             at: bundleURL.appendingPathComponent("Contents/MacOS"),
             withIntermediateDirectories: true
