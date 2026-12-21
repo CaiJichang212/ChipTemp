@@ -2,6 +2,7 @@ import MacWatchCore
 import SwiftUI
 
 struct TemperatureDetailView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var runtime: MacWatchRuntime
 
     let descriptor: TemperatureMetricDescriptor
@@ -29,9 +30,9 @@ struct TemperatureDetailView: View {
         .rows
         .first(where: { $0.domain == descriptor.domain })?
         .abnormalStatusText ?? localizer.string("status.waiting")
-        let selectedDescriptor = selectedDetailDescriptor
         let snapshot = TemperatureDetailSnapshot(
-            descriptor: selectedDescriptor,
+            descriptor: descriptor,
+            selectedMetricName: effectiveSelectedMetricName,
             series: series,
             currentSample: runtime.liveState?.samplesByMetricName[effectiveSelectedMetricName],
             currentCapability: runtime.liveState?.capabilitiesByDomain[descriptor.domain],
@@ -40,17 +41,23 @@ struct TemperatureDetailView: View {
             settings: runtime.settings,
             localizer: localizer
         )
+        let referenceNow = max(runtime.liveState?.updatedAt ?? Date(), series?.samples.last?.timestamp ?? .distantPast)
+        let chartXDomain = TemperatureTrendAxisDomain.xDomain(
+            range: selectedRange,
+            sessionStartedAt: runtime.currentSession?.startedAt,
+            now: referenceNow
+        )
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: TemperatureDomainIcon.systemName(for: descriptor.domain))
-                        .font(.system(size: 16))
+                        .font(.system(size: 20, weight: .medium))
                         .foregroundStyle(.secondary)
                         .symbolRenderingMode(.hierarchical)
 
                     Text(snapshot.title)
-                        .font(.title3.weight(.semibold))
+                        .font(.system(size: 20, weight: .semibold))
                         .lineLimit(1)
 
                     TemperatureStatusBadge(
@@ -70,7 +77,7 @@ struct TemperatureDetailView: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .controlSize(.small)
+                        .controlSize(.regular)
                         .fixedSize()
                     }
 
@@ -81,13 +88,13 @@ struct TemperatureDetailView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .controlSize(.small)
+                    .controlSize(.regular)
                     .fixedSize()
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
 
-            statStrip(snapshot: snapshot, localizer: localizer)
+            statGrid(snapshot: snapshot, localizer: localizer)
                 .fixedSize(horizontal: false, vertical: true)
 
             metaBar(snapshot: snapshot, localizer: localizer)
@@ -99,10 +106,11 @@ struct TemperatureDetailView: View {
                 fallbackText: snapshot.trendFallbackText,
                 unit: runtime.settings.temperatureUnit,
                 localizer: localizer,
-                fillsAvailableHeight: true
+                fillsAvailableHeight: true,
+                xDomain: chartXDomain
             )
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .navigationTitle(descriptor.localizedTitle(localizer))
         .task {
@@ -131,41 +139,41 @@ struct TemperatureDetailView: View {
         }
     }
 
-    private func statStrip(snapshot: TemperatureDetailSnapshot, localizer: AppLocalizer) -> some View {
-        HStack(spacing: 0) {
-            statColumn(label: localizer.string("detail.current"), value: snapshot.currentValueText)
-            Divider().frame(height: 28)
-            statColumn(label: localizer.string("detail.maximum"), value: snapshot.maximumText)
-            Divider().frame(height: 28)
-            statColumn(label: localizer.string("detail.minimum"), value: snapshot.minimumText)
-            Divider().frame(height: 28)
-            statColumn(label: localizer.string("detail.average"), value: snapshot.averageText)
-            Divider().frame(height: 28)
-            statColumn(label: localizer.string("detail.peakTime"), value: snapshot.peakTimeText)
-            Divider().frame(height: 28)
-            statColumn(label: localizer.string("detail.source"), value: snapshot.sourceText)
+    private func statGrid(snapshot: TemperatureDetailSnapshot, localizer: AppLocalizer) -> some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                statCard(label: localizer.string("detail.current"), value: snapshot.currentValueText)
+                statCard(label: localizer.string("detail.maximum"), value: snapshot.maximumText)
+                statCard(label: localizer.string("detail.minimum"), value: snapshot.minimumText)
+            }
+            HStack(spacing: 10) {
+                statCard(label: localizer.string("detail.average"), value: snapshot.averageText)
+                statCard(label: localizer.string("detail.peakTime"), value: snapshot.peakTimeText)
+                statCard(label: localizer.string("detail.source"), value: snapshot.sourceText)
+            }
         }
         .frame(maxWidth: .infinity)
-        .temperatureCardSurface(cornerRadius: 10)
     }
 
-    private func statColumn(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+    private func statCard(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             Text(label)
-                .font(.system(size: 11))
+                .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             TemperatureStyledText(
                 text: value,
-                numberSize: 15,
-                numberWeight: .semibold
+                numberSize: 22,
+                numberWeight: .semibold,
+                numberDesign: .rounded
             )
             .lineLimit(1)
             .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .temperatureCardSurface(cornerRadius: 10, style: .card)
     }
 
     private func metaBar(snapshot: TemperatureDetailSnapshot, localizer: AppLocalizer) -> some View {
@@ -194,25 +202,25 @@ struct TemperatureDetailView: View {
                         .lineLimit(1)
 
                     Text(rawKeyText)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(size: 12, design: .monospaced))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .background(TemperatureSurfaceTokens.subtlePillFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                         .help(rawKeyText)
                 }
             }
 
             Spacer(minLength: 0)
         }
-        .font(.system(size: 12))
+        .font(.system(size: 13))
         .foregroundStyle(.secondary)
         .monospacedDigit()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .temperatureCardSurface(cornerRadius: 8, useMaterial: true)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .temperatureCardSurface(cornerRadius: 9, style: .prominentBanner)
     }
 
     private func rangeLabel(_ range: TemperatureHistoryRange, localizer: AppLocalizer) -> String {
@@ -231,18 +239,6 @@ struct TemperatureDetailView: View {
 
     private var effectiveSelectedMetricName: String {
         descriptor.resolvedDetailMetricName(selectedMetricName)
-    }
-
-    private var selectedDetailDescriptor: TemperatureMetricDescriptor {
-        let metricName = effectiveSelectedMetricName
-        return TemperatureMetricDescriptor(
-            id: descriptor.id,
-            domain: descriptor.domain,
-            metricName: metricName,
-            averageMetricName: nil,
-            menuBarMetric: descriptor.menuBarMetric,
-            isMVPCompatibilityRequired: descriptor.isMVPCompatibilityRequired
-        )
     }
 
     private func localizedDetailOptionLabel(for metricName: String, localizer: AppLocalizer) -> String {
@@ -266,6 +262,7 @@ struct TemperatureDetailSnapshot: Equatable {
 
     init(
         descriptor: TemperatureMetricDescriptor,
+        selectedMetricName: String? = nil,
         series: TemperatureSeries?,
         currentSample: TemperatureSample?,
         currentCapability: TemperatureCapability?,
@@ -274,10 +271,12 @@ struct TemperatureDetailSnapshot: Equatable {
         settings: AppSettings,
         localizer: AppLocalizer = .english
     ) {
-        let metricTitle = descriptor.localizedTitle(localizer)
-        let optionSuffix = descriptor.metricName == TemperatureMetricCatalog.requiredMetric(for: descriptor.domain).metricName
-            ? nil
-            : descriptor.localizedDetailOptionLabel(for: descriptor.metricName, localizer: localizer)
+        let canonicalDescriptor = TemperatureMetricCatalog.overviewMetrics.first(where: { $0.domain == descriptor.domain }) ?? descriptor
+        let resolvedMetricName = canonicalDescriptor.resolvedDetailMetricName(selectedMetricName ?? descriptor.metricName)
+        let metricTitle = canonicalDescriptor.localizedTitle(localizer)
+        let optionSuffix = canonicalDescriptor.detailMetricOptions.count > 1
+            ? canonicalDescriptor.localizedDetailOptionLabel(for: resolvedMetricName, localizer: localizer)
+            : nil
         self.title = optionSuffix.map { "\(metricTitle) \($0)" } ?? metricTitle
         currentValueText = TemperatureFormatter.valueText(
             sample: currentSample,

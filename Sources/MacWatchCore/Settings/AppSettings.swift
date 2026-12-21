@@ -52,6 +52,18 @@ public enum AppLanguage: String, CaseIterable, Codable, Sendable {
     }
 }
 
+public enum AppAppearance: String, CaseIterable, Codable, Sendable {
+    case system
+    case light
+    case dark
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let rawValue = try container.decode(String.self)
+        self = AppAppearance(rawValue: rawValue) ?? .system
+    }
+}
+
 public struct AppSettings: Codable, Equatable, Sendable {
     public var launchMainWindowOnStart: Bool
     public var temperatureUnit: TemperatureUnit
@@ -59,6 +71,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var defaultTrendRange: TemperatureHistoryRange
     public var menuBarDisplayMetric: MenuBarDisplayMetric
     public var language: AppLanguage
+    public var appearance: AppAppearance
 
     public init(
         launchMainWindowOnStart: Bool,
@@ -66,7 +79,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         refreshInterval: RefreshInterval,
         defaultTrendRange: TemperatureHistoryRange,
         menuBarDisplayMetric: MenuBarDisplayMetric,
-        language: AppLanguage = .system
+        language: AppLanguage = .system,
+        appearance: AppAppearance = .system
     ) {
         self.launchMainWindowOnStart = launchMainWindowOnStart
         self.temperatureUnit = temperatureUnit
@@ -74,6 +88,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.defaultTrendRange = defaultTrendRange
         self.menuBarDisplayMetric = menuBarDisplayMetric
         self.language = language
+        self.appearance = appearance
     }
 
     enum CodingKeys: String, CodingKey {
@@ -83,6 +98,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case defaultTrendRange
         case menuBarDisplayMetric
         case language
+        case appearance
     }
 
     public init(from decoder: any Decoder) throws {
@@ -93,6 +109,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         defaultTrendRange = try container.decode(TemperatureHistoryRange.self, forKey: .defaultTrendRange)
         menuBarDisplayMetric = try container.decode(MenuBarDisplayMetric.self, forKey: .menuBarDisplayMetric)
         language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .system
+        appearance = try container.decodeIfPresent(AppAppearance.self, forKey: .appearance) ?? .system
     }
 }
 
@@ -103,6 +120,7 @@ public extension AppSettings {
         refreshInterval: .fiveSeconds,
         defaultTrendRange: .oneHour,
         menuBarDisplayMetric: .hottest,
-        language: .system
+        language: .system,
+        appearance: .system
     )
 }

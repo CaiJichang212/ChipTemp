@@ -27,7 +27,25 @@ enum TemperatureSemanticTone: Equatable {
     case neutral
 }
 
+enum TemperatureSurfaceStyle: Equatable {
+    case card
+    case prominentBanner
+    case popoverRecessedBlur
+}
+
+enum TemperatureSurfaceTokens {
+    static func subtlePillFill(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.055)
+    }
+
+    static func tableHeaderFill(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark ? Color.white.opacity(0.035) : Color.black.opacity(0.03)
+    }
+}
+
 struct TemperatureStatusBadge: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     let text: String
     var tone: TemperatureSemanticTone = .neutral
 
@@ -59,9 +77,9 @@ struct TemperatureStatusBadge: View {
     private var dotColor: Color {
         switch tone {
         case .healthy:
-            return .green
+            return Color(nsColor: .systemGreen)
         case .warning:
-            return .orange
+            return Color(nsColor: .systemOrange)
         case .neutral:
             return .secondary
         }
@@ -79,47 +97,70 @@ struct TemperatureStatusBadge: View {
     private var backgroundColor: Color {
         switch tone {
         case .healthy:
-            return .green.opacity(0.12)
+            return Color(nsColor: .systemGreen).opacity(0.14)
         case .warning:
-            return .orange.opacity(0.14)
+            return Color(nsColor: .systemOrange).opacity(colorScheme == .dark ? 0.16 : 0.15)
         case .neutral:
-            return .primary.opacity(0.06)
+            return TemperatureSurfaceTokens.subtlePillFill(for: colorScheme)
         }
     }
 
     private var borderColor: Color {
         switch tone {
         case .healthy:
-            return .green.opacity(0.22)
+            return Color(nsColor: .systemGreen).opacity(colorScheme == .dark ? 0.24 : 0.28)
         case .warning:
-            return .orange.opacity(0.24)
+            return Color(nsColor: .systemOrange).opacity(colorScheme == .dark ? 0.26 : 0.30)
         case .neutral:
-            return .primary.opacity(0.08)
+            return colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.09)
         }
     }
 }
 
+private struct PopoverVisualEffectView: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .popover
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.isEmphasized = false
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = .popover
+        nsView.blendingMode = .behindWindow
+        nsView.state = .active
+        nsView.isEmphasized = false
+    }
+}
+
 private struct TemperatureCardSurfaceModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     let cornerRadius: CGFloat
-    let useMaterial: Bool
+    let style: TemperatureSurfaceStyle
     let isInteractive: Bool
 
     @State private var isHovered = false
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let borderOpacity = (isHovered && isInteractive) ? 0.16 : 0.08
+        let showsLightCardShadow = style == .card && reduceTransparency == false && colorScheme == .light
 
         let styled = content
             .background {
-                if useMaterial {
-                    shape.fill(.regularMaterial)
-                } else {
-                    shape.fill(Color(nsColor: .controlBackgroundColor))
-                }
+                backgroundView(shape: shape)
             }
             .overlay(
-                shape.strokeBorder(Color.primary.opacity(borderOpacity), lineWidth: 1)
+                shape.strokeBorder(borderColor, lineWidth: 1)
+            )
+            .shadow(
+                color: showsLightCardShadow ? Color.black.opacity(0.03) : .clear,
+                radius: showsLightCardShadow ? 3 : 0,
+                x: 0,
+                y: showsLightCardShadow ? 1 : 0
             )
 
         if isInteractive {
@@ -132,20 +173,78 @@ private struct TemperatureCardSurfaceModifier: ViewModifier {
             styled
         }
     }
+
+    @ViewBuilder
+    private func backgroundView(shape: RoundedRectangle) -> some View {
+        if reduceTransparency {
+            shape.fill(Color(nsColor: .controlBackgroundColor))
+        } else {
+            switch style {
+            case .popoverRecessedBlur:
+                ZStack {
+                    PopoverVisualEffectView()
+                    colorScheme == .dark ? Color.black.opacity(0.26) : Color.white.opacity(0.54)
+                }
+                .clipShape(shape)
+            case .card:
+                if colorScheme == .dark {
+                    shape.fill(Color.white.opacity(isHovered && isInteractive ? 0.085 : 0.055))
+                } else {
+                    shape.fill(Color.white.opacity(isHovered && isInteractive ? 0.98 : 0.88))
+                }
+            case .prominentBanner:
+                ZStack {
+                    shape.fill(.regularMaterial)
+                    shape.fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.white.opacity(0.62))
+                }
+            }
+        }
+    }
+
+    private var borderColor: Color {
+        if reduceTransparency {
+            return Color.primary.opacity((isHovered && isInteractive) ? 0.16 : 0.12)
+        }
+
+        switch style {
+        case .popoverRecessedBlur:
+            return colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)
+        case .card:
+            if colorScheme == .dark {
+                return Color.white.opacity(isHovered && isInteractive ? 0.18 : 0.09)
+            } else {
+                return Color.black.opacity(isHovered && isInteractive ? 0.15 : 0.08)
+            }
+        case .prominentBanner:
+            return colorScheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)
+        }
+    }
 }
 
 extension View {
     func temperatureCardSurface(
         cornerRadius: CGFloat = 10,
-        useMaterial: Bool = false,
+        style: TemperatureSurfaceStyle,
         isInteractive: Bool = false
     ) -> some View {
         modifier(
             TemperatureCardSurfaceModifier(
                 cornerRadius: cornerRadius,
-                useMaterial: useMaterial,
+                style: style,
                 isInteractive: isInteractive
             )
+        )
+    }
+
+    func temperatureCardSurface(
+        cornerRadius: CGFloat = 10,
+        useMaterial: Bool = false,
+        isInteractive: Bool = false
+    ) -> some View {
+        temperatureCardSurface(
+            cornerRadius: cornerRadius,
+            style: useMaterial ? .prominentBanner : .card,
+            isInteractive: isInteractive
         )
     }
 }

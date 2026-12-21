@@ -2,6 +2,7 @@ import MacWatchCore
 import SwiftUI
 
 struct TemperatureDashboardView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var runtime: MacWatchRuntime
 
     let onSelectMetric: (TemperatureDomain) -> Void
@@ -76,7 +77,7 @@ struct TemperatureDashboardView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
-                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .background(TemperatureSurfaceTokens.subtlePillFill(for: colorScheme), in: Capsule())
                 } else {
                     Text(updatedText)
                         .font(.caption)
@@ -100,7 +101,7 @@ struct TemperatureDashboardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .temperatureCardSurface(cornerRadius: 10, useMaterial: true)
+        .temperatureCardSurface(cornerRadius: 10, style: .prominentBanner)
     }
 
     private func metricGrid(snapshot: TemperatureOverviewSnapshot, localizer: AppLocalizer) -> some View {
@@ -131,7 +132,7 @@ struct TemperatureDashboardView: View {
                                 .lineLimit(1)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color.primary.opacity(0.05), in: Capsule())
+                                .background(TemperatureSurfaceTokens.subtlePillFill(for: colorScheme), in: Capsule())
                         }
 
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -175,7 +176,7 @@ struct TemperatureDashboardView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
-                    .temperatureCardSurface(cornerRadius: 10, isInteractive: true)
+                    .temperatureCardSurface(cornerRadius: 10, style: .card, isInteractive: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -270,7 +271,7 @@ struct TemperatureDashboardView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .temperatureCardSurface(cornerRadius: 10, useMaterial: true)
+            .temperatureCardSurface(cornerRadius: 10, style: .prominentBanner)
         }
     }
 

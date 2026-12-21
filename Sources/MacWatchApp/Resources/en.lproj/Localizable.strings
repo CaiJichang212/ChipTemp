@@ -46,6 +46,7 @@
 "settings.general" = "General";
 "settings.launchMainWindowOnStart" = "Launch main window on start";
 "settings.language" = "Language";
+"settings.appearance" = "Appearance";
 "settings.temperature" = "Temperature";
 "settings.unit" = "Unit";
 "settings.refreshInterval" = "Refresh Interval";
@@ -60,6 +61,10 @@
 "language.system" = "Follow System";
 "language.zhHans" = "中文";
 "language.english" = "English";
+
+"appearance.system" = "Follow System";
+"appearance.light" = "Light";
+"appearance.dark" = "Dark";
 
 "unit.celsius" = "Celsius";
 "unit.fahrenheit" = "Fahrenheit";

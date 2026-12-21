@@ -38,6 +38,27 @@ final class MacWatchRuntimeSettingsTests: XCTestCase {
     }
 
     @MainActor
+    func testUpdatingAppearancePersistsAndNotifiesObserver() {
+        let store = InMemorySettingsStore(initialSettings: .default)
+        let runtime = MacWatchRuntime(
+            sessionHistoryRepository: InMemorySessionHistoryRepository(),
+            settingsStore: store,
+            probeProvider: EmptyRuntimeProbeProvider()
+        )
+
+        var observedAppearance: AppAppearance?
+        runtime.settingsDidChange = { settings in
+            observedAppearance = settings.appearance
+        }
+
+        runtime.updateSettings { $0.appearance = .dark }
+
+        XCTAssertEqual(runtime.settings.appearance, .dark)
+        XCTAssertEqual(store.savedSettings?.appearance, .dark)
+        XCTAssertEqual(observedAppearance, .dark)
+    }
+
+    @MainActor
     func testCompletingFirstRunGuidePersistsSelectedBaselineSettings() {
         let suiteName = "MacWatchRuntimeSettingsTests.firstRun.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!

@@ -937,6 +937,173 @@ final class TemperaturePresentationTests: XCTestCase {
         XCTAssertEqual(unitFont.familyName, numberFont.familyName)
         XCTAssertLessThan(unitFont.pointSize, numberFont.pointSize)
     }
+
+    func testAppLocalizerResolvesAppearanceLabels() {
+        XCTAssertEqual(AppLocalizer.chinese.appearanceLabel(.system), "跟随系统")
+        XCTAssertEqual(AppLocalizer.chinese.appearanceLabel(.light), "浅色")
+        XCTAssertEqual(AppLocalizer.chinese.appearanceLabel(.dark), "深色")
+
+        XCTAssertEqual(AppLocalizer.english.appearanceLabel(.system), "Follow System")
+        XCTAssertEqual(AppLocalizer.english.appearanceLabel(.light), "Light")
+        XCTAssertEqual(AppLocalizer.english.appearanceLabel(.dark), "Dark")
+    }
+
+    func testAppAppearanceControllerMapsNSAppearance() {
+        XCTAssertNil(AppAppearanceController.nsAppearance(for: .system))
+        XCTAssertEqual(AppAppearanceController.nsAppearance(for: .light)?.name, .aqua)
+        XCTAssertEqual(AppAppearanceController.nsAppearance(for: .dark)?.name, .darkAqua)
+    }
+
+    func testDetailSnapshotTitleReflectsSelectedHottestOrAverageMetric() {
+        let cpuDescriptor = TemperatureMetricCatalog.requiredMetric(for: .cpu)
+        let gpuDescriptor = TemperatureMetricCatalog.requiredMetric(for: .gpu)
+        let ssdDescriptor = TemperatureMetricCatalog.requiredMetric(for: .ssd)
+
+        let cpuHottestZh = TemperatureDetailSnapshot(
+            descriptor: cpuDescriptor,
+            selectedMetricName: TemperatureMetricName.cpuHottest,
+            series: nil,
+            currentSample: nil,
+            currentCapability: nil,
+            lastValidSample: nil,
+            fallbackText: "等待中",
+            settings: .default,
+            localizer: .chinese
+        )
+        let cpuAverageZh = TemperatureDetailSnapshot(
+            descriptor: cpuDescriptor,
+            selectedMetricName: TemperatureMetricName.cpuAverage,
+            series: nil,
+            currentSample: nil,
+            currentCapability: nil,
+            lastValidSample: nil,
+            fallbackText: "等待中",
+            settings: .default,
+            localizer: .chinese
+        )
+        let cpuHottestEn = TemperatureDetailSnapshot(
+            descriptor: cpuDescriptor,
+            selectedMetricName: TemperatureMetricName.cpuHottest,
+            series: nil,
+            currentSample: nil,
+            currentCapability: nil,
+            lastValidSample: nil,
+            fallbackText: "Waiting",
+            settings: .default,
+            localizer: .english
+        )
+        let cpuAverageEn = TemperatureDetailSnapshot(
+            descriptor: cpuDescriptor,
+            selectedMetricName: TemperatureMetricName.cpuAverage,
+            series: nil,
+            currentSample: nil,
+            currentCapability: nil,
+            lastValidSample: nil,
+            fallbackText: "Waiting",
+            settings: .default,
+            localizer: .english
+        )
+        let gpuHottestZh = TemperatureDetailSnapshot(
+            descriptor: gpuDescriptor,
+            selectedMetricName: TemperatureMetricName.gpuHottest,
+            series: nil,
+            currentSample: nil,
+            currentCapability: nil,
+            lastValidSample: nil,
+            fallbackText: "等待中",
+            settings: .default,
+            localizer: .chinese
+        )
+        let gpuAverageZh = TemperatureDetailSnapshot(
+            descriptor: gpuDescriptor,
+            selectedMetricName: TemperatureMetricName.gpuAverage,
+            series: nil,
+            currentSample: nil,
+            currentCapability: nil,
+            lastValidSample: nil,
+            fallbackText: "等待中",
+            settings: .default,
+            localizer: .chinese
+        )
+        let ssdZh = TemperatureDetailSnapshot(
+            descriptor: ssdDescriptor,
+            selectedMetricName: TemperatureMetricName.ssdInternal,
+            series: nil,
+            currentSample: nil,
+            currentCapability: nil,
+            lastValidSample: nil,
+            fallbackText: "等待中",
+            settings: .default,
+            localizer: .chinese
+        )
+
+        XCTAssertEqual(cpuHottestZh.title, "CPU 最高温")
+        XCTAssertEqual(cpuAverageZh.title, "CPU 平均")
+        XCTAssertEqual(cpuHottestEn.title, "CPU Hottest")
+        XCTAssertEqual(cpuAverageEn.title, "CPU Average")
+        XCTAssertEqual(gpuHottestZh.title, "GPU 最高温")
+        XCTAssertEqual(gpuAverageZh.title, "GPU 平均")
+        XCTAssertEqual(ssdZh.title, "SSD")
+    }
+
+    func testTrendAxisDomainComputesFixedWindowAndSafeSessionSpan() {
+        let now = Date(timeIntervalSince1970: 1_700_010_000)
+
+        let fifteenMinutes = TemperatureTrendAxisDomain.xDomain(
+            range: .fifteenMinutes,
+            sessionStartedAt: now.addingTimeInterval(-300),
+            now: now
+        )
+        XCTAssertEqual(fifteenMinutes.upperBound, now)
+        XCTAssertEqual(fifteenMinutes.upperBound.timeIntervalSince(fifteenMinutes.lowerBound), 900, accuracy: 0.001)
+
+        let oneHour = TemperatureTrendAxisDomain.xDomain(
+            range: .oneHour,
+            sessionStartedAt: now.addingTimeInterval(-300),
+            now: now
+        )
+        XCTAssertEqual(oneHour.upperBound, now)
+        XCTAssertEqual(oneHour.upperBound.timeIntervalSince(oneHour.lowerBound), 3_600, accuracy: 0.001)
+
+        let sixHours = TemperatureTrendAxisDomain.xDomain(
+            range: .sixHours,
+            sessionStartedAt: now.addingTimeInterval(-300),
+            now: now
+        )
+        XCTAssertEqual(sixHours.upperBound, now)
+        XCTAssertEqual(sixHours.upperBound.timeIntervalSince(sixHours.lowerBound), 21_600, accuracy: 0.001)
+
+        let zeroDurationSession = TemperatureTrendAxisDomain.xDomain(
+            range: .allSession,
+            sessionStartedAt: now,
+            now: now
+        )
+        XCTAssertEqual(zeroDurationSession.lowerBound, now)
+        XCTAssertEqual(zeroDurationSession.upperBound.timeIntervalSince(zeroDurationSession.lowerBound), 60, accuracy: 0.001)
+
+        let sixMinuteSession = TemperatureTrendAxisDomain.xDomain(
+            range: .allSession,
+            sessionStartedAt: now.addingTimeInterval(-360),
+            now: now
+        )
+        XCTAssertEqual(sixMinuteSession.lowerBound, now.addingTimeInterval(-360))
+        XCTAssertEqual(sixMinuteSession.upperBound, now)
+    }
+
+    func testTrendAxisDomainComputesPaddedNonZeroYDomain() {
+        let celsiusDomain = TemperatureTrendAxisDomain.yDomain(celsiusValues: [36.0, 44.0], unit: .celsius)
+        XCTAssertEqual(celsiusDomain, 30.0 ... 50.0)
+        XCTAssertGreaterThan(celsiusDomain.lowerBound, 0)
+
+        let fahrenheitDomain = TemperatureTrendAxisDomain.yDomain(celsiusValues: [36.0, 44.0], unit: .fahrenheit)
+        XCTAssertGreaterThan(fahrenheitDomain.lowerBound, 0)
+        XCTAssertGreaterThanOrEqual(fahrenheitDomain.upperBound - fahrenheitDomain.lowerBound, 35.0)
+        XCTAssertLessThanOrEqual(fahrenheitDomain.lowerBound, 36.0 * 9 / 5 + 32)
+        XCTAssertGreaterThanOrEqual(fahrenheitDomain.upperBound, 44.0 * 9 / 5 + 32)
+
+        XCTAssertEqual(TemperatureTrendAxisDomain.yDomain(celsiusValues: [], unit: .celsius), 20.0 ... 60.0)
+        XCTAssertEqual(TemperatureTrendAxisDomain.yDomain(celsiusValues: [], unit: .fahrenheit), 68.0 ... 140.0)
+    }
 }
 
 private func capability(

@@ -83,6 +83,17 @@ struct AppLocalizer: Equatable {
         }
     }
 
+    func appearanceLabel(_ appearance: AppAppearance) -> String {
+        switch appearance {
+        case .system:
+            return string("appearance.system")
+        case .light:
+            return string("appearance.light")
+        case .dark:
+            return string("appearance.dark")
+        }
+    }
+
     func temperatureUnitLabel(_ unit: TemperatureUnit) -> String {
         switch unit {
         case .celsius:

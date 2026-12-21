@@ -8,6 +8,7 @@ final class MenuBarController: NSObject {
     private let runtime: MacWatchRuntime
     private let popover = NSPopover()
     private var hostingController: NSViewController?
+    private var effectiveAppearanceObservation: NSKeyValueObservation?
 
     init(
         runtime: MacWatchRuntime,
@@ -56,9 +57,24 @@ final class MenuBarController: NSObject {
         updatePopoverSize()
 
         configureStatusItem()
+        applyAppearance(runtime.settings.appearance)
+        effectiveAppearanceObservation = NSApplication.shared.observe(
+            \.effectiveAppearance,
+            options: [.new]
+        ) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                self?.refreshStatusItemTitle()
+            }
+        }
+    }
+
+    func applyAppearance(_ appearance: AppAppearance) {
+        AppAppearanceController.apply(appearance, to: popover, hostingView: hostingController?.view)
+        statusItem.button?.appearance = nil
     }
 
     func update(liveState: LiveTemperatureState?, settings: AppSettings) {
+        applyAppearance(settings.appearance)
         let title = MenuBarTitleFormatter.title(liveState: liveState, settings: settings)
         apply(title: title)
     }
@@ -95,6 +111,10 @@ final class MenuBarController: NSObject {
         button.target = self
         button.action = #selector(togglePopover(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        refreshStatusItemTitle()
+    }
+
+    private func refreshStatusItemTitle() {
         apply(title: MenuBarTitleFormatter.title(liveState: runtime.liveState, settings: runtime.settings))
     }
 
@@ -117,6 +137,7 @@ final class MenuBarController: NSObject {
 
     private func showPopover(relativeTo button: NSStatusBarButton) {
         updatePopoverSize()
+        applyAppearance(runtime.settings.appearance)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }

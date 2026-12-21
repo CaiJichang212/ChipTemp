@@ -248,9 +248,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleSettingsDidChange(_ settings: AppSettings) {
+        applyAppearance(settings.appearance)
         menuBarController?.update(liveState: runtime.liveState, settings: settings)
         appMenuController.install(localizer: runtime.localizer)
         refreshWindowTitles()
+    }
+
+    private func applyAppearance(_ appearance: AppAppearance) {
+        AppAppearanceController.apply(appearance, to: mainWindow)
+        AppAppearanceController.apply(appearance, to: settingsWindow)
+        menuBarController?.applyAppearance(appearance)
     }
 
     private func refreshWindowTitles() {
@@ -284,6 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.toolbarStyle = .unifiedCompact
         window.isReleasedWhenClosed = false
         window.center()
+        AppAppearanceController.apply(runtime.settings.appearance, to: window)
         mainWindow = window
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -309,7 +317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.title = runtime.localizer.string("window.settings.title")
         window.toolbar = toolbarController.toolbar
         window.toolbarStyle = .preference
-        let contentSize = NSSize(width: 560, height: 420)
+        let contentSize = NSSize(width: 560, height: 496)
         window.setContentSize(contentSize)
         window.contentMinSize = contentSize
         window.contentMaxSize = contentSize
@@ -317,6 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.collectionBehavior = [.fullScreenNone]
         window.isReleasedWhenClosed = false
         window.center()
+        AppAppearanceController.apply(runtime.settings.appearance, to: window)
         settingsWindow = window
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

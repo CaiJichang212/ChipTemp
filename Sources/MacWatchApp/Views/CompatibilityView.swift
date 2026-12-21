@@ -2,6 +2,7 @@ import MacWatchCore
 import SwiftUI
 
 struct CompatibilityView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var runtime: MacWatchRuntime
 
     let compact: Bool
@@ -74,7 +75,7 @@ struct CompatibilityView: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
-            .background(Color.primary.opacity(0.03))
+            .background(TemperatureSurfaceTokens.tableHeaderFill(for: colorScheme))
 
             Divider()
 
@@ -114,7 +115,7 @@ struct CompatibilityView: View {
                                     .truncationMode(.middle)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(Color.primary.opacity(0.06), in: Capsule())
+                                    .background(TemperatureSurfaceTokens.subtlePillFill(for: colorScheme), in: Capsule())
                                     .help(rawKey)
                             } else {
                                 Text("—")
@@ -143,6 +144,6 @@ struct CompatibilityView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .temperatureCardSurface(cornerRadius: 10)
+        .temperatureCardSurface(cornerRadius: 10, style: .card)
     }
 }

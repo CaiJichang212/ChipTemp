@@ -1,8 +1,11 @@
 import Charts
+import Foundation
 import MacWatchCore
 import SwiftUI
 
 struct TemperatureTrendView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     let title: String
     let series: TemperatureSeries?
     let fallbackText: String
@@ -10,6 +13,7 @@ struct TemperatureTrendView: View {
     let localizer: AppLocalizer
     var chartHeight: CGFloat = 200
     var fillsAvailableHeight: Bool = false
+    var xDomain: ClosedRange<Date>? = nil
 
     @State private var highlightedSample: TemperatureSample?
 
@@ -17,7 +21,7 @@ struct TemperatureTrendView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 14, weight: .semibold))
 
                 Spacer()
 
@@ -27,7 +31,7 @@ struct TemperatureTrendView: View {
                         let valueText = TemperatureFormatter.text(celsius: valueCelsius, unit: unit)
                         TemperatureStyledText(
                             text: "\(timeText) · \(valueText)",
-                            numberSize: 11,
+                            numberSize: 12,
                             numberWeight: .medium
                         )
                         .foregroundStyle(.secondary)
@@ -37,6 +41,12 @@ struct TemperatureTrendView: View {
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
+                } else if let xDomain {
+                    let formatter = Self.timeFormatter(locale: localizer.locale)
+                    Text("\(formatter.string(from: xDomain.lowerBound)) – \(formatter.string(from: xDomain.upperBound))")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -69,12 +79,16 @@ struct TemperatureTrendView: View {
             maxHeight: fillsAvailableHeight ? .infinity : nil,
             alignment: fillsAvailableHeight ? .topLeading : .leading
         )
-        .padding(14)
-        .temperatureCardSurface(cornerRadius: 10)
+        .padding(15)
+        .temperatureCardSurface(cornerRadius: 10, style: .card)
     }
 
     private func chartView(for series: TemperatureSeries) -> some View {
-        Chart {
+        let yDomain = TemperatureTrendAxisDomain.yDomain(
+            celsiusValues: validSamples(series).compactMap(\.valueCelsius),
+            unit: unit
+        )
+        return Chart {
             ForEach(TemperatureTrendSegments.renderSegments(for: series)) { segment in
                 ForEach(segment.samples) { sample in
                     if let valueCelsius = sample.valueCelsius {
@@ -83,6 +97,7 @@ struct TemperatureTrendView: View {
                             y: .value("Temperature", chartValue(valueCelsius)),
                             series: .value("Segment", segment.id)
                         )
+                        .foregroundStyle(Color.accentColor)
                         .interpolationMethod(.catmullRom)
                     }
                 }
@@ -91,15 +106,36 @@ struct TemperatureTrendView: View {
             if let highlightedSample,
                let valueCelsius = highlightedSample.valueCelsius {
                 RuleMark(x: .value("Selected Time", highlightedSample.timestamp))
-                    .foregroundStyle(.secondary.opacity(0.4))
+                    .foregroundStyle(Color.primary.opacity(colorScheme == .dark ? 0.28 : 0.22))
                 PointMark(
                     x: .value("Selected Time", highlightedSample.timestamp),
                     y: .value("Selected Temperature", chartValue(valueCelsius))
                 )
+                .foregroundStyle(Color.accentColor)
                 .symbolSize(60)
             }
         }
         .chartLegend(.hidden)
+        .chartYScale(domain: yDomain)
+        .optionalChartXScale(domain: xDomain)
+        .chartXAxis {
+            AxisMarks { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
+                    .foregroundStyle(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.08))
+                AxisValueLabel()
+                    .foregroundStyle(.secondary)
+                    .font(.system(size: 10.5).monospacedDigit())
+            }
+        }
+        .chartYAxis {
+            AxisMarks { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.75))
+                    .foregroundStyle(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.09))
+                AxisValueLabel()
+                    .foregroundStyle(.secondary)
+                    .font(.system(size: 10.5).monospacedDigit())
+            }
+        }
         .chartOverlay { proxy in
             GeometryReader { geometry in
                 Rectangle()
@@ -178,5 +214,75 @@ enum TemperatureTrendHoverResolver {
         samples.min(by: { lhs, rhs in
             abs(lhs.timestamp.timeIntervalSince(timestamp)) < abs(rhs.timestamp.timeIntervalSince(timestamp))
         })
+    }
+}
+
+enum TemperatureTrendAxisDomain {
+    static func xDomain(range: TemperatureHistoryRange, sessionStartedAt: Date?, now: Date) -> ClosedRange<Date> {
+        switch range {
+        case .fifteenMinutes:
+            return now.addingTimeInterval(-15 * 60) ... now
+        case .oneHour:
+            return now.addingTimeInterval(-60 * 60) ... now
+        case .sixHours:
+            return now.addingTimeInterval(-6 * 60 * 60) ... now
+        case .allSession:
+            let start = min(sessionStartedAt ?? now.addingTimeInterval(-60), now)
+            let end = max(now, start.addingTimeInterval(60))
+            return start ... end
+        }
+    }
+
+    static func yDomain(celsiusValues: [Double], unit: TemperatureUnit) -> ClosedRange<Double> {
+        let converted = celsiusValues.map { celsius in
+            switch unit {
+            case .celsius:
+                return celsius
+            case .fahrenheit:
+                return celsius * 9 / 5 + 32
+            }
+        }
+
+        guard let rawMin = converted.min(), let rawMax = converted.max() else {
+            switch unit {
+            case .celsius:
+                return 20.0 ... 60.0
+            case .fahrenheit:
+                return 68.0 ... 140.0
+            }
+        }
+
+        let padding: Double
+        let minimumSpan: Double
+        let step: Double
+        switch unit {
+        case .celsius:
+            padding = 6.0
+            minimumSpan = 20.0
+            step = 5.0
+        case .fahrenheit:
+            padding = 10.0
+            minimumSpan = 35.0
+            step = 10.0
+        }
+
+        let center = (rawMin + rawMax) / 2.0
+        let halfSpan = max((rawMax - rawMin) / 2.0 + padding, minimumSpan / 2.0)
+        let unalignedLower = max(0.0, center - halfSpan)
+        let unalignedUpper = max(unalignedLower + minimumSpan, center + halfSpan)
+        let lower = floor(unalignedLower / step) * step
+        let upper = max(lower + minimumSpan, ceil(unalignedUpper / step) * step)
+        return lower ... upper
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func optionalChartXScale(domain: ClosedRange<Date>?) -> some View {
+        if let domain {
+            self.chartXScale(domain: domain)
+        } else {
+            self
+        }
     }
 }

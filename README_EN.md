@@ -178,7 +178,7 @@ MacWatch/
 | Area | Details |
 | :--- | :--- |
 | **In Scope** | Local temperature telemetry, capability detection, menu bar/Popup/Dashboard/compatibility/detail trend views, first-run guide, basic settings, current-session history, gap handling, offline privacy |
-| **Settings** | Launch main window on start, unit (°C / °F), refresh interval (5 / 10 / 30s), default trend range, menu bar metric (hottest/CPU/GPU/SSD/battery), language (System/Chinese/English) |
+| **Settings** | Launch main window on start, unit (°C / °F), refresh interval (5 / 10 / 30s), default trend range, menu bar metric (hottest/CPU/GPU/SSD/battery), language (System/Chinese/English), appearance (System/Light/Dark) |
 | **Out of Scope** | Non-temperature resource monitoring, memory temperature metric, process stats, alerts, export, cloud sync, remote monitoring, Widgets, cross-session history, fan control, privileged helpers, SMC writes |
 | **Blocked Stats Paths** | `Reader` / `Module` lifecycle, `DB.shared`, LevelDB, Remote, Updater, notifications, external networking |
 

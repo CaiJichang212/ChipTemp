@@ -39,6 +39,7 @@ final class StageSevenScriptTests: XCTestCase {
         XCTAssertEqual(infoPlist["CFBundleName"] as? String, "ChipTemp")
         XCTAssertEqual(infoPlist["CFBundleIdentifier"] as? String, "com.chiptemp.app")
         XCTAssertEqual(infoPlist["CFBundleIconFile"] as? String, "AppIcon")
+        XCTAssertEqual(infoPlist["NSRequiresAquaSystemAppearance"] as? Bool, false)
         XCTAssertTrue(FileManager.default.fileExists(
             atPath: outputBundle.appendingPathComponent("Contents/Resources/AppIcon.icns").path
         ))

@@ -124,6 +124,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <string>13.0</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <key>NSRequiresAquaSystemAppearance</key>
+    <false/>
 </dict>
 </plist>
 PLIST

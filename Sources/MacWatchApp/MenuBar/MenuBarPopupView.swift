@@ -23,6 +23,7 @@ struct MenuBarPopupRowModel: Identifiable, Equatable {
 
 struct MenuBarPopupView: View {
     @EnvironmentObject private var runtime: MacWatchRuntime
+    @Environment(\.colorScheme) private var colorScheme
 
     let openDashboard: () -> Void
     let openCompatibility: () -> Void
@@ -53,12 +54,13 @@ struct MenuBarPopupView: View {
 
                     if index < rows.count - 1 {
                         Divider()
+                            .opacity(colorScheme == .dark ? 0.75 : 0.85)
                             .padding(.horizontal, 9)
                     }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .temperatureCardSurface(cornerRadius: 8)
+            .temperatureCardSurface(cornerRadius: 8, style: .popoverRecessedBlur)
 
             footerSection(localizer: localizer)
         }
@@ -94,7 +96,7 @@ struct MenuBarPopupView: View {
                         .padding(.vertical, 2)
                         .background(
                             Capsule(style: .continuous)
-                                .fill(Color.primary.opacity(0.07))
+                                .fill(TemperatureSurfaceTokens.subtlePillFill(for: colorScheme))
                         )
                 }
             }
@@ -131,6 +133,7 @@ private struct MenuBarPopupMetricRowView: View {
     let localizer: AppLocalizer
     let action: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
 
     var body: some View {
@@ -191,7 +194,11 @@ private struct MenuBarPopupMetricRowView: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isHovered ? Color.primary.opacity(0.06) : Color.clear)
+            .background(
+                isHovered
+                    ? (colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.055))
+                    : Color.clear
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -206,6 +213,7 @@ private struct MenuBarPopupActionButton: View {
     var isDestructive: Bool = false
     let action: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
 
     var body: some View {
@@ -214,7 +222,7 @@ private struct MenuBarPopupActionButton: View {
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(
                     isDestructive
-                        ? Color.red.opacity(isHovered ? 1.0 : 0.85)
+                        ? Color(nsColor: .systemRed).opacity(isHovered ? 1.0 : 0.88)
                         : (isHovered ? Color.primary : Color.secondary)
                 )
                 .lineLimit(1)
@@ -224,7 +232,11 @@ private struct MenuBarPopupActionButton: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(
                             isHovered
-                                ? (isDestructive ? Color.red.opacity(0.10) : Color.primary.opacity(0.08))
+                                ? (
+                                    isDestructive
+                                        ? Color(nsColor: .systemRed).opacity(colorScheme == .dark ? 0.16 : 0.12)
+                                        : (colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.06))
+                                )
                                 : Color.clear
                         )
                 )

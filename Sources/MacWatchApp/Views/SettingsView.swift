@@ -1,3 +1,4 @@
+import AppKit
 import MacWatchCore
 import SwiftUI
 
@@ -40,6 +41,20 @@ struct SettingsView: View {
                         Text(localizer.languageLabel(.system)).tag(AppLanguage.system)
                         Text(localizer.languageLabel(.zhHans)).tag(AppLanguage.zhHans)
                         Text(localizer.languageLabel(.english)).tag(AppLanguage.english)
+                    }
+
+                    Picker(
+                        localizer.string("settings.appearance"),
+                        selection: Binding(
+                            get: { runtime.settings.appearance },
+                            set: { value in
+                                runtime.updateSettings { $0.appearance = value }
+                            }
+                        )
+                    ) {
+                        Text(localizer.appearanceLabel(.system)).tag(AppAppearance.system)
+                        Text(localizer.appearanceLabel(.light)).tag(AppAppearance.light)
+                        Text(localizer.appearanceLabel(.dark)).tag(AppAppearance.dark)
                     }
                 }
 
@@ -116,6 +131,9 @@ struct SettingsView: View {
                 }
             }
                 .formStyle(.grouped)
+                .scrollDisabled(true)
+                .scrollIndicators(.hidden)
+                .background(SettingsFormScrollBarDisabler())
 
             case .compatibility:
                 VStack(alignment: .leading, spacing: 10) {
@@ -125,7 +143,7 @@ struct SettingsView: View {
                 .padding(16)
             }
         }
-        .frame(width: 560, height: 420)
+        .frame(width: 560, height: 496)
         .alert(localizer.string("settings.clearCurrentSessionHistory.confirmTitle"), isPresented: $isShowingClearConfirmation) {
             Button(localizer.string("action.clear"), role: .destructive) {
                 runtime.clearCurrentSessionHistory()
@@ -133,6 +151,54 @@ struct SettingsView: View {
             Button(localizer.string("action.cancel"), role: .cancel) {}
         } message: {
             Text(localizer.string("settings.clearCurrentSessionHistory.confirmMessage"))
+        }
+    }
+}
+
+private struct SettingsFormScrollBarDisabler: NSViewRepresentable {
+    func makeNSView(context: Context) -> ScrollBarDisablingView {
+        ScrollBarDisablingView()
+    }
+
+    func updateNSView(_ nsView: ScrollBarDisablingView, context: Context) {
+        nsView.disableScrollBars()
+        DispatchQueue.main.async { [weak nsView] in
+            nsView?.disableScrollBars()
+        }
+    }
+
+    final class ScrollBarDisablingView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            disableScrollBars()
+            DispatchQueue.main.async { [weak self] in
+                self?.disableScrollBars()
+            }
+        }
+
+        override func layout() {
+            super.layout()
+            disableScrollBars()
+        }
+
+        func disableScrollBars() {
+            guard let rootView = window?.contentView else {
+                return
+            }
+            disableScrollBars(in: rootView)
+        }
+
+        private func disableScrollBars(in view: NSView) {
+            if let scrollView = view as? NSScrollView {
+                scrollView.hasVerticalScroller = false
+                scrollView.hasHorizontalScroller = false
+                scrollView.scrollerStyle = .overlay
+                scrollView.verticalScrollElasticity = .none
+                scrollView.horizontalScrollElasticity = .none
+            }
+            for subview in view.subviews {
+                disableScrollBars(in: subview)
+            }
         }
     }
 }

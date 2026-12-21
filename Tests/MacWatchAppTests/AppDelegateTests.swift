@@ -127,4 +127,59 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertEqual(mainWindow.contentMinSize, NSSize(width: 780, height: 612))
         XCTAssertEqual(mainWindow.contentMaxSize, NSSize(width: 780, height: 612))
     }
+
+    @MainActor
+    func testAppearanceUpdatesApplyToMainAndSettingsWindowsWithoutOverridingApplicationAppearance() async throws {
+        let appDelegate = AppDelegate(
+            sessionHistoryRepository: InMemorySessionHistoryRepository(),
+            shouldSetupMenuBarOnLaunch: false,
+            shouldRegisterObserversOnLaunch: false,
+            shouldStartRuntimeOnLaunch: false,
+            shouldOpenMainWindowOnLaunch: false
+        )
+        defer {
+            appDelegate.runtime.updateSettings { $0.appearance = .system }
+        }
+
+        appDelegate.runtime.updateSettings {
+            $0.language = .english
+            $0.appearance = .system
+        }
+
+        appDelegate.applicationDidFinishLaunching(
+            Notification(name: NSApplication.didFinishLaunchingNotification)
+        )
+
+        WindowCommandCenter.shared.openMainWindow(route: .dashboard)
+        let settingsItem = try XCTUnwrap(NSApp.mainMenu?.items.first?.submenu?.item(at: 0))
+        NSApp.sendAction(settingsItem.action!, to: settingsItem.target, from: nil)
+
+        let mainWindow = try XCTUnwrap(
+            NSApp.windows.first(where: { $0.title == appDelegate.runtime.localizer.string("window.main.title") })
+        )
+        let settingsWindow = try XCTUnwrap(
+            NSApp.windows.first(where: { $0.title == appDelegate.runtime.localizer.string("window.settings.title") })
+        )
+
+        XCTAssertEqual(settingsWindow.contentMinSize, NSSize(width: 560, height: 496))
+        XCTAssertEqual(settingsWindow.contentMaxSize, NSSize(width: 560, height: 496))
+        XCTAssertNil(mainWindow.appearance)
+        XCTAssertNil(settingsWindow.appearance)
+        XCTAssertNil(NSApp.appearance)
+
+        appDelegate.runtime.updateSettings { $0.appearance = .light }
+        XCTAssertEqual(mainWindow.appearance?.name, .aqua)
+        XCTAssertEqual(settingsWindow.appearance?.name, .aqua)
+        XCTAssertNil(NSApp.appearance)
+
+        appDelegate.runtime.updateSettings { $0.appearance = .dark }
+        XCTAssertEqual(mainWindow.appearance?.name, .darkAqua)
+        XCTAssertEqual(settingsWindow.appearance?.name, .darkAqua)
+        XCTAssertNil(NSApp.appearance)
+
+        appDelegate.runtime.updateSettings { $0.appearance = .system }
+        XCTAssertNil(mainWindow.appearance)
+        XCTAssertNil(settingsWindow.appearance)
+        XCTAssertNil(NSApp.appearance)
+    }
 }
