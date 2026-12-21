@@ -885,6 +885,18 @@ final class TemperaturePresentationTests: XCTestCase {
             "compatibility.column.status",
             "detail.intervalShort",
             "detail.rawKeyLabel",
+            "detail.badge.live",
+            "detail.badge.readOnly",
+            "detail.badge.peakValue",
+            "detail.updatedAt",
+            "detail.vsCurrent",
+            "detail.atPeakNow",
+            "detail.vsAverage",
+            "detail.lowAt",
+            "detail.spread",
+            "detail.relative.justNow",
+            "detail.relative.minutesAgo",
+            "detail.relative.hoursAgo",
         ]
 
         for key in keys {
@@ -1103,6 +1115,286 @@ final class TemperaturePresentationTests: XCTestCase {
 
         XCTAssertEqual(TemperatureTrendAxisDomain.yDomain(celsiusValues: [], unit: .celsius), 20.0 ... 60.0)
         XCTAssertEqual(TemperatureTrendAxisDomain.yDomain(celsiusValues: [], unit: .fahrenheit), 68.0 ... 140.0)
+    }
+
+    func testDetailSnapshotBuildsSixBalancedStatCardsInChinese() throws {
+        let sessionID = UUID()
+        let base = Date(timeIntervalSince1970: 1_700_020_000)
+        let samples = [
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base,
+                metricName: TemperatureMetricName.gpuHottest,
+                domain: .gpu,
+                deviceID: "gpu",
+                displayName: "GPU",
+                valueCelsius: 31,
+                source: .smc
+            ),
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base.addingTimeInterval(15),
+                metricName: TemperatureMetricName.gpuHottest,
+                domain: .gpu,
+                deviceID: "gpu",
+                displayName: "GPU",
+                valueCelsius: 31,
+                source: .smc
+            ),
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base.addingTimeInterval(30),
+                metricName: TemperatureMetricName.gpuHottest,
+                domain: .gpu,
+                deviceID: "gpu",
+                displayName: "GPU",
+                valueCelsius: 31,
+                source: .smc
+            ),
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base.addingTimeInterval(45),
+                metricName: TemperatureMetricName.gpuHottest,
+                domain: .gpu,
+                deviceID: "gpu",
+                displayName: "GPU",
+                valueCelsius: 31,
+                source: .smc
+            ),
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base.addingTimeInterval(60),
+                metricName: TemperatureMetricName.gpuHottest,
+                domain: .gpu,
+                deviceID: "gpu",
+                displayName: "GPU",
+                valueCelsius: 56,
+                source: .smc
+            ),
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base.addingTimeInterval(125),
+                metricName: TemperatureMetricName.gpuHottest,
+                domain: .gpu,
+                deviceID: "gpu",
+                displayName: "GPU",
+                valueCelsius: 42,
+                source: .smc
+            ),
+        ]
+        let latest = try XCTUnwrap(samples.last)
+        let series = TemperatureSeries(
+            metricName: TemperatureMetricName.gpuHottest,
+            domain: .gpu,
+            samples: samples,
+            gaps: [],
+            statistics: TemperatureSeriesStatistics.compute(samples: samples)
+        )
+
+        let snapshot = TemperatureDetailSnapshot(
+            descriptor: TemperatureMetricCatalog.requiredMetric(for: .gpu),
+            selectedMetricName: TemperatureMetricName.gpuHottest,
+            series: series,
+            currentSample: latest,
+            currentCapability: capability(
+                sessionID: sessionID,
+                domain: .gpu,
+                source: .smc,
+                supported: true,
+                readable: true,
+                reasonCode: "ok",
+                timestamp: latest.timestamp
+            ),
+            lastValidSample: latest,
+            fallbackText: "等待中",
+            settings: .default,
+            localizer: .chinese,
+            selectedRange: .fifteenMinutes,
+            referenceNow: base.addingTimeInterval(125)
+        )
+
+        XCTAssertEqual(
+            snapshot.statCards.map(\.kind),
+            [.current, .maximum, .minimum, .average, .peakTime, .source]
+        )
+
+        let currentCard = try XCTUnwrap(snapshot.card(.current))
+        XCTAssertEqual(currentCard.iconName, "thermometer.medium")
+        XCTAssertEqual(currentCard.primaryFontSize, 19)
+        XCTAssertEqual(currentCard.badgeText, "实时")
+        XCTAssertEqual(currentCard.primaryText, "42°C")
+        XCTAssertTrue(try XCTUnwrap(currentCard.secondaryText).hasPrefix("更新于 "))
+
+        let maximumCard = try XCTUnwrap(snapshot.card(.maximum))
+        XCTAssertEqual(maximumCard.iconName, "thermometer.high")
+        XCTAssertEqual(maximumCard.primaryFontSize, 19)
+        XCTAssertEqual(maximumCard.badgeText, "+19°C")
+        XCTAssertEqual(maximumCard.primaryText, "56°C")
+        XCTAssertEqual(maximumCard.secondaryText, "较当前 +14°C")
+
+        let minimumCard = try XCTUnwrap(snapshot.card(.minimum))
+        XCTAssertEqual(minimumCard.iconName, "thermometer.low")
+        XCTAssertEqual(minimumCard.primaryFontSize, 19)
+        XCTAssertEqual(minimumCard.badgeText, "-6°C")
+        XCTAssertEqual(minimumCard.primaryText, "31°C")
+        XCTAssertTrue(try XCTUnwrap(minimumCard.secondaryText).hasPrefix("谷值 "))
+
+        let averageCard = try XCTUnwrap(snapshot.card(.average))
+        XCTAssertEqual(averageCard.iconName, "chart.line.flattrend.xyaxis")
+        XCTAssertEqual(averageCard.primaryFontSize, 19)
+        XCTAssertEqual(averageCard.badgeText, "15 分钟")
+        XCTAssertEqual(averageCard.primaryText, "37°C")
+        XCTAssertEqual(averageCard.secondaryText, "温差 25°C")
+
+        let peakTimeCard = try XCTUnwrap(snapshot.card(.peakTime))
+        XCTAssertEqual(peakTimeCard.iconName, "clock")
+        XCTAssertEqual(peakTimeCard.primaryFontSize, 19)
+        XCTAssertEqual(peakTimeCard.badgeText, "最高 56°C")
+        XCTAssertNotEqual(peakTimeCard.primaryText, "--")
+        XCTAssertEqual(peakTimeCard.secondaryText, "1 分钟前")
+
+        let sourceCard = try XCTUnwrap(snapshot.card(.source))
+        XCTAssertEqual(sourceCard.iconName, "sensor.tag.radiowaves.forward")
+        XCTAssertEqual(sourceCard.primaryFontSize, 18)
+        XCTAssertEqual(sourceCard.badgeText, "只读")
+        XCTAssertEqual(sourceCard.primaryText, "SMC")
+        XCTAssertEqual(sourceCard.secondaryText, "Apple SMC")
+    }
+
+    func testDetailSnapshotStatCardsFormatBatterySourceAndFahrenheitDeltasConsistently() throws {
+        let sessionID = UUID()
+        let base = Date(timeIntervalSince1970: 1_700_030_000)
+        let lowSample = try TemperatureSample.makeValid(
+            sessionID: sessionID,
+            timestamp: base,
+            metricName: TemperatureMetricName.battery,
+            domain: .battery,
+            deviceID: "battery",
+            displayName: "Battery",
+            valueCelsius: 30,
+            source: .batteryIORegistry
+        )
+        let peakSample = try TemperatureSample.makeValid(
+            sessionID: sessionID,
+            timestamp: base.addingTimeInterval(30),
+            metricName: TemperatureMetricName.battery,
+            domain: .battery,
+            deviceID: "battery",
+            displayName: "Battery",
+            valueCelsius: 40,
+            source: .batteryIORegistry
+        )
+        let samples = [lowSample, peakSample]
+        let series = TemperatureSeries(
+            metricName: TemperatureMetricName.battery,
+            domain: .battery,
+            samples: samples,
+            gaps: [],
+            statistics: TemperatureSeriesStatistics.compute(samples: samples)
+        )
+
+        var settings = AppSettings.default
+        settings.temperatureUnit = .fahrenheit
+
+        let snapshot = TemperatureDetailSnapshot(
+            descriptor: TemperatureMetricCatalog.requiredMetric(for: .battery),
+            selectedMetricName: TemperatureMetricName.battery,
+            series: series,
+            currentSample: peakSample,
+            currentCapability: capability(
+                sessionID: sessionID,
+                domain: .battery,
+                source: .batteryIORegistry,
+                supported: true,
+                readable: true,
+                reasonCode: "ok",
+                timestamp: peakSample.timestamp
+            ),
+            lastValidSample: peakSample,
+            fallbackText: "Waiting",
+            settings: settings,
+            localizer: .english,
+            selectedRange: .oneHour,
+            referenceNow: peakSample.timestamp
+        )
+
+        let sourceCard = try XCTUnwrap(snapshot.card(.source))
+        XCTAssertEqual(sourceCard.primaryText, "IORegistry")
+        XCTAssertEqual(sourceCard.secondaryText, "Battery IORegistry")
+        XCTAssertEqual(sourceCard.badgeText, "READ-ONLY")
+
+        let maximumCard = try XCTUnwrap(snapshot.card(.maximum))
+        XCTAssertEqual(maximumCard.primaryText, "104°F")
+        XCTAssertEqual(maximumCard.badgeText, "+9°F")
+        XCTAssertEqual(maximumCard.secondaryText, "At peak now")
+
+        let minimumCard = try XCTUnwrap(snapshot.card(.minimum))
+        XCTAssertEqual(minimumCard.primaryText, "86°F")
+        XCTAssertEqual(minimumCard.badgeText, "-9°F")
+
+        let averageCard = try XCTUnwrap(snapshot.card(.average))
+        XCTAssertEqual(averageCard.primaryText, "95°F")
+        XCTAssertEqual(averageCard.badgeText, "1h")
+        XCTAssertEqual(averageCard.secondaryText, "Spread 18°F")
+    }
+
+    func testDetailSnapshotStatCardsOmitDynamicMetadataWhenUnsupportedOrEmpty() throws {
+        let sessionID = UUID()
+        let timestamp = Date(timeIntervalSince1970: 1_700_040_000)
+        let unsupportedSample = try TemperatureSample.makeInvalid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.ssdInternal,
+            domain: .ssd,
+            deviceID: "ssd",
+            displayName: "Internal SSD",
+            quality: .unsupported,
+            source: .nvmeSMART,
+            errorCode: "unsupported"
+        )
+
+        let snapshot = TemperatureDetailSnapshot(
+            descriptor: TemperatureMetricCatalog.requiredMetric(for: .ssd),
+            selectedMetricName: TemperatureMetricName.ssdInternal,
+            series: nil,
+            currentSample: unsupportedSample,
+            currentCapability: capability(
+                sessionID: sessionID,
+                domain: .ssd,
+                source: .nvmeSMART,
+                supported: false,
+                readable: false,
+                reasonCode: "unsupported",
+                timestamp: timestamp
+            ),
+            lastValidSample: nil,
+            fallbackText: "Unsupported",
+            settings: .default,
+            localizer: .english,
+            selectedRange: .oneHour,
+            referenceNow: timestamp
+        )
+
+        let currentCard = try XCTUnwrap(snapshot.card(.current))
+        XCTAssertEqual(currentCard.badgeText, "Unsupported")
+        XCTAssertEqual(currentCard.primaryText, "--°C")
+        XCTAssertNil(currentCard.secondaryText)
+
+        for kind in [TemperatureDetailStatCard.Kind.maximum, .minimum, .peakTime] {
+            let card = try XCTUnwrap(snapshot.card(kind))
+            XCTAssertNil(card.badgeText)
+            XCTAssertEqual(card.primaryText, "--")
+            XCTAssertNil(card.secondaryText)
+        }
+
+        let averageCard = try XCTUnwrap(snapshot.card(.average))
+        XCTAssertEqual(averageCard.primaryText, "--")
+        XCTAssertNil(averageCard.secondaryText)
+
+        for card in snapshot.statCards {
+            XCTAssertFalse(card.primaryText.contains("0°C"))
+            XCTAssertFalse((card.secondaryText ?? "").contains("0°C"))
+        }
     }
 }
 

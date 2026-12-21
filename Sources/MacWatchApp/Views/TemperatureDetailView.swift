@@ -30,6 +30,7 @@ struct TemperatureDetailView: View {
         .rows
         .first(where: { $0.domain == descriptor.domain })?
         .abnormalStatusText ?? localizer.string("status.waiting")
+        let referenceNow = max(runtime.liveState?.updatedAt ?? Date(), series?.samples.last?.timestamp ?? .distantPast)
         let snapshot = TemperatureDetailSnapshot(
             descriptor: descriptor,
             selectedMetricName: effectiveSelectedMetricName,
@@ -39,9 +40,10 @@ struct TemperatureDetailView: View {
             lastValidSample: runtime.liveState?.lastValidSamplesByMetricName[effectiveSelectedMetricName],
             fallbackText: fallback,
             settings: runtime.settings,
-            localizer: localizer
+            localizer: localizer,
+            selectedRange: selectedRange,
+            referenceNow: referenceNow
         )
-        let referenceNow = max(runtime.liveState?.updatedAt ?? Date(), series?.samples.last?.timestamp ?? .distantPast)
         let chartXDomain = TemperatureTrendAxisDomain.xDomain(
             range: selectedRange,
             sessionStartedAt: runtime.currentSession?.startedAt,
@@ -94,7 +96,7 @@ struct TemperatureDetailView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
 
-            statGrid(snapshot: snapshot, localizer: localizer)
+            statGrid(snapshot: snapshot)
                 .fixedSize(horizontal: false, vertical: true)
 
             metaBar(snapshot: snapshot, localizer: localizer)
@@ -139,41 +141,16 @@ struct TemperatureDetailView: View {
         }
     }
 
-    private func statGrid(snapshot: TemperatureDetailSnapshot, localizer: AppLocalizer) -> some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                statCard(label: localizer.string("detail.current"), value: snapshot.currentValueText)
-                statCard(label: localizer.string("detail.maximum"), value: snapshot.maximumText)
-                statCard(label: localizer.string("detail.minimum"), value: snapshot.minimumText)
-            }
-            HStack(spacing: 10) {
-                statCard(label: localizer.string("detail.average"), value: snapshot.averageText)
-                statCard(label: localizer.string("detail.peakTime"), value: snapshot.peakTimeText)
-                statCard(label: localizer.string("detail.source"), value: snapshot.sourceText)
+    private func statGrid(snapshot: TemperatureDetailSnapshot) -> some View {
+        LazyVGrid(
+            columns: Array(repeating: GridItem(.flexible(minimum: 150), spacing: 10), count: 3),
+            spacing: 10
+        ) {
+            ForEach(snapshot.statCards) { card in
+                DetailStatCardView(card: card)
             }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private func statCard(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            TemperatureStyledText(
-                text: value,
-                numberSize: 22,
-                numberWeight: .semibold,
-                numberDesign: .rounded
-            )
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .temperatureCardSurface(cornerRadius: 10, style: .card)
     }
 
     private func metaBar(snapshot: TemperatureDetailSnapshot, localizer: AppLocalizer) -> some View {
@@ -246,6 +223,91 @@ struct TemperatureDetailView: View {
     }
 }
 
+private struct DetailStatCardView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let card: TemperatureDetailStatCard
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: card.iconName)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .symbolRenderingMode(.hierarchical)
+
+                Text(card.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                if let badgeText = card.badgeText {
+                    Text(badgeText)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(TemperatureSurfaceTokens.subtlePillFill(for: colorScheme), in: Capsule())
+                }
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                TemperatureStyledText(
+                    text: card.primaryText,
+                    numberSize: card.primaryFontSize,
+                    numberWeight: .semibold,
+                    numberDesign: .rounded
+                )
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+                Spacer(minLength: 4)
+
+                if let secondaryText = card.secondaryText {
+                    TemperatureStyledText(
+                        text: secondaryText,
+                        numberSize: 11.5,
+                        numberWeight: .regular
+                    )
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(secondaryText)
+                }
+            }
+            .frame(minHeight: 24)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .temperatureCardSurface(cornerRadius: 10, style: .card)
+    }
+}
+
+struct TemperatureDetailStatCard: Identifiable, Equatable {
+    enum Kind: String, CaseIterable, Equatable {
+        case current
+        case maximum
+        case minimum
+        case average
+        case peakTime
+        case source
+    }
+
+    let kind: Kind
+    let iconName: String
+    let title: String
+    let badgeText: String?
+    let primaryText: String
+    let primaryFontSize: CGFloat
+    let secondaryText: String?
+
+    var id: Kind { kind }
+}
+
 struct TemperatureDetailSnapshot: Equatable {
     let title: String
     let currentValueText: String
@@ -259,6 +321,11 @@ struct TemperatureDetailSnapshot: Equatable {
     let sourceText: String
     let rawKeyText: String?
     let trendFallbackText: String
+    let statCards: [TemperatureDetailStatCard]
+
+    func card(_ kind: TemperatureDetailStatCard.Kind) -> TemperatureDetailStatCard? {
+        statCards.first(where: { $0.kind == kind })
+    }
 
     init(
         descriptor: TemperatureMetricDescriptor,
@@ -269,7 +336,9 @@ struct TemperatureDetailSnapshot: Equatable {
         lastValidSample: TemperatureSample?,
         fallbackText: String,
         settings: AppSettings,
-        localizer: AppLocalizer = .english
+        localizer: AppLocalizer = .english,
+        selectedRange: TemperatureHistoryRange = .oneHour,
+        referenceNow: Date? = nil
     ) {
         let canonicalDescriptor = TemperatureMetricCatalog.overviewMetrics.first(where: { $0.domain == descriptor.domain }) ?? descriptor
         let resolvedMetricName = canonicalDescriptor.resolvedDetailMetricName(selectedMetricName ?? descriptor.metricName)
@@ -278,42 +347,227 @@ struct TemperatureDetailSnapshot: Equatable {
             ? canonicalDescriptor.localizedDetailOptionLabel(for: resolvedMetricName, localizer: localizer)
             : nil
         self.title = optionSuffix.map { "\(metricTitle) \($0)" } ?? metricTitle
-        currentValueText = TemperatureFormatter.valueText(
+        let resolvedCurrentValueText = TemperatureFormatter.valueText(
             sample: currentSample,
             lastValidSample: lastValidSample,
             unit: settings.temperatureUnit
         )
+        currentValueText = resolvedCurrentValueText
         let liveStatus = TemperatureFormatter.statusText(
             sample: currentSample,
             capability: currentCapability,
             localizer: localizer
         )
-        statusText = liveStatus == localizer.string("status.waiting") ? fallbackText : liveStatus
-        isHealthy = currentSample?.quality == .valid
-
-        guard let series else {
-            sampleSummaryText = fallbackText
-            maximumText = "--"
-            minimumText = "--"
-            averageText = "--"
-            peakTimeText = "--"
-            sourceText = TemperatureFormatter.sourceText(sample: currentSample, capability: currentCapability)
-            rawKeyText = TemperatureFormatter.rawKeyText(sample: currentSample, capability: currentCapability)
-            trendFallbackText = fallbackText
-            return
-        }
-        let validSampleCount = series.statistics.validSampleCount
-        sampleSummaryText = Self.sampleSummaryText(
-            validSampleCount: validSampleCount,
-            localizer: localizer
-        )
-        maximumText = Self.formatValue(series.statistics.maximumCelsius, unit: settings.temperatureUnit)
-        minimumText = Self.formatValue(series.statistics.minimumCelsius, unit: settings.temperatureUnit)
-        averageText = Self.formatValue(series.statistics.averageCelsius, unit: settings.temperatureUnit)
-        peakTimeText = TemperatureTimestampFormatter.shortTimeText(series.statistics.peakAt, locale: localizer.locale)
+        let resolvedStatusText = liveStatus == localizer.string("status.waiting") ? fallbackText : liveStatus
+        statusText = resolvedStatusText
+        let resolvedIsHealthy = currentSample?.quality == .valid
+        isHealthy = resolvedIsHealthy
         sourceText = TemperatureFormatter.sourceText(sample: currentSample, capability: currentCapability)
         rawKeyText = TemperatureFormatter.rawKeyText(sample: currentSample, capability: currentCapability)
-        trendFallbackText = validSampleCount == 0 ? localizer.string("detail.noSamplesInSelectedRange") : fallbackText
+
+        let resolvedMaximumText: String
+        let resolvedMinimumText: String
+        let resolvedAverageText: String
+        let resolvedPeakTimeText: String
+
+        if let series {
+            let validSampleCount = series.statistics.validSampleCount
+            sampleSummaryText = Self.sampleSummaryText(
+                validSampleCount: validSampleCount,
+                localizer: localizer
+            )
+            resolvedMaximumText = Self.formatValue(series.statistics.maximumCelsius, unit: settings.temperatureUnit)
+            resolvedMinimumText = Self.formatValue(series.statistics.minimumCelsius, unit: settings.temperatureUnit)
+            resolvedAverageText = Self.formatValue(series.statistics.averageCelsius, unit: settings.temperatureUnit)
+            resolvedPeakTimeText = TemperatureTimestampFormatter.shortTimeText(series.statistics.peakAt, locale: localizer.locale)
+            trendFallbackText = validSampleCount == 0 ? localizer.string("detail.noSamplesInSelectedRange") : fallbackText
+        } else {
+            sampleSummaryText = fallbackText
+            resolvedMaximumText = "--"
+            resolvedMinimumText = "--"
+            resolvedAverageText = "--"
+            resolvedPeakTimeText = "--"
+            trendFallbackText = fallbackText
+        }
+
+        maximumText = resolvedMaximumText
+        minimumText = resolvedMinimumText
+        averageText = resolvedAverageText
+        peakTimeText = resolvedPeakTimeText
+
+        let effectiveCurrentSample: TemperatureSample?
+        if let currentSample, currentSample.quality == .valid, currentSample.valueCelsius != nil {
+            effectiveCurrentSample = currentSample
+        } else if let currentSample, currentSample.quality == .stale, let lastValidSample, lastValidSample.valueCelsius != nil {
+            effectiveCurrentSample = lastValidSample
+        } else {
+            effectiveCurrentSample = nil
+        }
+        let effectiveCurrentCelsius = effectiveCurrentSample?.valueCelsius
+        let resolvedReferenceNow = referenceNow ?? [currentSample?.timestamp, series?.samples.last?.timestamp].compactMap { $0 }.max()
+
+        let currentSecondaryText: String? = effectiveCurrentSample.map { sample in
+            localizer.string(
+                "detail.updatedAt",
+                TemperatureTimestampFormatter.shortTimeText(sample.timestamp, locale: localizer.locale)
+            )
+        }
+
+        let maxBadgeText: String?
+        if let maxC = series?.statistics.maximumCelsius, let avgC = series?.statistics.averageCelsius {
+            maxBadgeText = TemperatureFormatter.signedDeltaText(
+                fromCelsius: avgC,
+                toCelsius: maxC,
+                unit: settings.temperatureUnit
+            )
+        } else {
+            maxBadgeText = nil
+        }
+
+        let maxSecondaryText: String?
+        if let maxC = series?.statistics.maximumCelsius {
+            if let curC = effectiveCurrentCelsius {
+                let diff = TemperatureFormatter.signedDeltaValue(
+                    fromCelsius: curC,
+                    toCelsius: maxC,
+                    unit: settings.temperatureUnit
+                )
+                maxSecondaryText = diff == 0
+                    ? localizer.string("detail.atPeakNow")
+                    : localizer.string(
+                        "detail.vsCurrent",
+                        TemperatureFormatter.signedDeltaText(
+                            fromCelsius: curC,
+                            toCelsius: maxC,
+                            unit: settings.temperatureUnit
+                        )
+                    )
+            } else if let avgC = series?.statistics.averageCelsius {
+                maxSecondaryText = localizer.string(
+                    "detail.vsAverage",
+                    TemperatureFormatter.signedDeltaText(
+                        fromCelsius: avgC,
+                        toCelsius: maxC,
+                        unit: settings.temperatureUnit
+                    )
+                )
+            } else {
+                maxSecondaryText = nil
+            }
+        } else {
+            maxSecondaryText = nil
+        }
+
+        let minBadgeText: String?
+        if let minC = series?.statistics.minimumCelsius, let avgC = series?.statistics.averageCelsius {
+            minBadgeText = TemperatureFormatter.signedDeltaText(
+                fromCelsius: avgC,
+                toCelsius: minC,
+                unit: settings.temperatureUnit
+            )
+        } else {
+            minBadgeText = nil
+        }
+
+        let minSecondaryText: String? = series?.statistics.minimumAt.map { minAt in
+            localizer.string(
+                "detail.lowAt",
+                TemperatureTimestampFormatter.shortTimeText(minAt, locale: localizer.locale)
+            )
+        }
+
+        let avgSecondaryText: String?
+        if let maxC = series?.statistics.maximumCelsius, let minC = series?.statistics.minimumCelsius {
+            avgSecondaryText = localizer.string(
+                "detail.spread",
+                TemperatureFormatter.spreadText(
+                    maximumCelsius: maxC,
+                    minimumCelsius: minC,
+                    unit: settings.temperatureUnit
+                )
+            )
+        } else {
+            avgSecondaryText = nil
+        }
+
+        let peakBadgeText: String? = series?.statistics.maximumCelsius != nil
+            ? localizer.string("detail.badge.peakValue", resolvedMaximumText)
+            : nil
+
+        let peakSecondaryText: String?
+        if let peakAt = series?.statistics.peakAt, let now = resolvedReferenceNow {
+            let elapsed = max(0, now.timeIntervalSince(peakAt))
+            if elapsed < 60 {
+                peakSecondaryText = localizer.string("detail.relative.justNow")
+            } else if elapsed < 3600 {
+                peakSecondaryText = localizer.string("detail.relative.minutesAgo", Int(elapsed / 60))
+            } else {
+                peakSecondaryText = localizer.string("detail.relative.hoursAgo", Int(elapsed / 3600))
+            }
+        } else {
+            peakSecondaryText = nil
+        }
+
+        let sourceBadgeText: String? = (currentSample?.source ?? currentCapability?.source) != nil
+            ? localizer.string("detail.badge.readOnly")
+            : nil
+
+        statCards = [
+            TemperatureDetailStatCard(
+                kind: .current,
+                iconName: "thermometer.medium",
+                title: localizer.string("detail.current"),
+                badgeText: resolvedIsHealthy ? localizer.string("detail.badge.live") : resolvedStatusText,
+                primaryText: resolvedCurrentValueText,
+                primaryFontSize: 19,
+                secondaryText: currentSecondaryText
+            ),
+            TemperatureDetailStatCard(
+                kind: .maximum,
+                iconName: "thermometer.high",
+                title: localizer.string("detail.maximum"),
+                badgeText: maxBadgeText,
+                primaryText: resolvedMaximumText,
+                primaryFontSize: 19,
+                secondaryText: maxSecondaryText
+            ),
+            TemperatureDetailStatCard(
+                kind: .minimum,
+                iconName: "thermometer.low",
+                title: localizer.string("detail.minimum"),
+                badgeText: minBadgeText,
+                primaryText: resolvedMinimumText,
+                primaryFontSize: 19,
+                secondaryText: minSecondaryText
+            ),
+            TemperatureDetailStatCard(
+                kind: .average,
+                iconName: "chart.line.flattrend.xyaxis",
+                title: localizer.string("detail.average"),
+                badgeText: localizer.shortRangeLabel(selectedRange),
+                primaryText: resolvedAverageText,
+                primaryFontSize: 19,
+                secondaryText: avgSecondaryText
+            ),
+            TemperatureDetailStatCard(
+                kind: .peakTime,
+                iconName: "clock",
+                title: localizer.string("detail.peakTime"),
+                badgeText: peakBadgeText,
+                primaryText: resolvedPeakTimeText,
+                primaryFontSize: 19,
+                secondaryText: peakSecondaryText
+            ),
+            TemperatureDetailStatCard(
+                kind: .source,
+                iconName: "sensor.tag.radiowaves.forward",
+                title: localizer.string("detail.source"),
+                badgeText: sourceBadgeText,
+                primaryText: TemperatureFormatter.shortSourceText(sample: currentSample, capability: currentCapability),
+                primaryFontSize: 18,
+                secondaryText: TemperatureFormatter.detailedSourceText(sample: currentSample, capability: currentCapability)
+            ),
+        ]
     }
 
     init(domainTitle: String, series: TemperatureSeries?, fallbackText: String) {

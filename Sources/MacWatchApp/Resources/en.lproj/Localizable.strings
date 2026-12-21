@@ -150,3 +150,15 @@
 "compatibility.column.status" = "Status";
 "detail.intervalShort" = "Interval %ds";
 "detail.rawKeyLabel" = "Raw key";
+"detail.badge.live" = "LIVE";
+"detail.badge.readOnly" = "READ-ONLY";
+"detail.badge.peakValue" = "Peak %@";
+"detail.updatedAt" = "Updated %@";
+"detail.vsCurrent" = "vs now %@";
+"detail.atPeakNow" = "At peak now";
+"detail.vsAverage" = "vs avg %@";
+"detail.lowAt" = "Low %@";
+"detail.spread" = "Spread %@";
+"detail.relative.justNow" = "Just now";
+"detail.relative.minutesAgo" = "%dm ago";
+"detail.relative.hoursAgo" = "%dh ago";

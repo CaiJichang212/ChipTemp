@@ -150,3 +150,15 @@
 "compatibility.column.status" = "状态";
 "detail.intervalShort" = "间隔 %d 秒";
 "detail.rawKeyLabel" = "原始键";
+"detail.badge.live" = "实时";
+"detail.badge.readOnly" = "只读";
+"detail.badge.peakValue" = "最高 %@";
+"detail.updatedAt" = "更新于 %@";
+"detail.vsCurrent" = "较当前 %@";
+"detail.atPeakNow" = "当前即峰值";
+"detail.vsAverage" = "较均值 %@";
+"detail.lowAt" = "谷值 %@";
+"detail.spread" = "温差 %@";
+"detail.relative.justNow" = "刚刚";
+"detail.relative.minutesAgo" = "%d 分钟前";
+"detail.relative.hoursAgo" = "%d 小时前";

@@ -6,19 +6,22 @@ public struct TemperatureSeriesStatistics: Codable, Equatable, Sendable {
     public let minimumCelsius: Double?
     public let averageCelsius: Double?
     public let peakAt: Date?
+    public let minimumAt: Date?
 
     public init(
         validSampleCount: Int,
         maximumCelsius: Double?,
         minimumCelsius: Double?,
         averageCelsius: Double?,
-        peakAt: Date?
+        peakAt: Date?,
+        minimumAt: Date? = nil
     ) {
         self.validSampleCount = validSampleCount
         self.maximumCelsius = maximumCelsius
         self.minimumCelsius = minimumCelsius
         self.averageCelsius = averageCelsius
         self.peakAt = peakAt
+        self.minimumAt = minimumAt
     }
 
     public static let empty = TemperatureSeriesStatistics(
@@ -26,7 +29,8 @@ public struct TemperatureSeriesStatistics: Codable, Equatable, Sendable {
         maximumCelsius: nil,
         minimumCelsius: nil,
         averageCelsius: nil,
-        peakAt: nil
+        peakAt: nil,
+        minimumAt: nil
     )
 
     public static func compute(samples: [TemperatureSample]) -> TemperatureSeriesStatistics {
@@ -64,13 +68,23 @@ public struct TemperatureSeriesStatistics: Codable, Equatable, Sendable {
                 return lhs.timestamp < rhs.timestamp
             }?
             .timestamp
+        let minimumAt = validSamples
+            .filter { $0.valueCelsius == minimum }
+            .min { lhs, rhs in
+                if lhs.timestamp == rhs.timestamp {
+                    return lhs.id.uuidString < rhs.id.uuidString
+                }
+                return lhs.timestamp < rhs.timestamp
+            }?
+            .timestamp
 
         return TemperatureSeriesStatistics(
             validSampleCount: validSamples.count,
             maximumCelsius: maximum,
             minimumCelsius: minimum,
             averageCelsius: total / Double(validSamples.count),
-            peakAt: peakAt
+            peakAt: peakAt,
+            minimumAt: minimumAt
         )
     }
 }

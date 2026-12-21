@@ -67,6 +67,7 @@ final class TemperatureSeriesStatisticsTests: XCTestCase {
         XCTAssertEqual(statistics.maximumCelsius, 81)
         XCTAssertEqual(statistics.averageCelsius ?? 0, 65.25, accuracy: 0.0001)
         XCTAssertEqual(statistics.peakAt, base.addingTimeInterval(10))
+        XCTAssertEqual(statistics.minimumAt, base)
     }
 
     func testStatisticsAreEmptyWhenThereAreNoValidSamples() throws {
@@ -90,5 +91,48 @@ final class TemperatureSeriesStatisticsTests: XCTestCase {
         XCTAssertNil(statistics.maximumCelsius)
         XCTAssertNil(statistics.averageCelsius)
         XCTAssertNil(statistics.peakAt)
+        XCTAssertNil(statistics.minimumAt)
+    }
+
+    func testStatisticsKeepEarliestMinimumTimestampWhenTied() throws {
+        let sessionID = UUID()
+        let base = Date(timeIntervalSince1970: 200)
+        let samples = [
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base.addingTimeInterval(20),
+                metricName: TemperatureMetricName.cpuHottest,
+                domain: .cpu,
+                deviceID: "cpu",
+                displayName: "CPU",
+                valueCelsius: 38,
+                source: .hidSensors
+            ),
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base.addingTimeInterval(5),
+                metricName: TemperatureMetricName.cpuHottest,
+                domain: .cpu,
+                deviceID: "cpu",
+                displayName: "CPU",
+                valueCelsius: 38,
+                source: .hidSensors
+            ),
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base.addingTimeInterval(10),
+                metricName: TemperatureMetricName.cpuHottest,
+                domain: .cpu,
+                deviceID: "cpu",
+                displayName: "CPU",
+                valueCelsius: 60,
+                source: .hidSensors
+            ),
+        ]
+
+        let statistics = TemperatureSeriesStatistics.compute(samples: samples)
+
+        XCTAssertEqual(statistics.minimumCelsius, 38)
+        XCTAssertEqual(statistics.minimumAt, base.addingTimeInterval(5))
     }
 }

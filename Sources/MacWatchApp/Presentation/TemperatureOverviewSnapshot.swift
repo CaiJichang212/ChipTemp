@@ -19,18 +19,7 @@ struct TemperatureOverviewSnapshot: Equatable {
         var isNormal: Bool { abnormalStatusText == nil }
 
         var shortSourceText: String {
-            switch sourceText {
-            case "Battery IORegistry":
-                return "IORegistry"
-            case "NVMe SMART":
-                return "SMART"
-            case "HID Sensors":
-                return "HID"
-            case "IOReport Candidate":
-                return "IOReport"
-            default:
-                return sourceText
-            }
+            TemperatureFormatter.shortSourceName(for: sourceText)
         }
     }
 

@@ -15,20 +15,51 @@ struct TemperatureDisplayText: Equatable {
 }
 
 enum TemperatureFormatter {
-    static func text(celsius: Double, unit: TemperatureUnit) -> String {
-        let convertedValue: Double
-        let suffix: String
-
+    static func displayedIntegerValue(celsius: Double, unit: TemperatureUnit) -> Int {
         switch unit {
         case .celsius:
-            convertedValue = celsius
-            suffix = "°C"
+            return Int(celsius.rounded())
         case .fahrenheit:
-            convertedValue = celsius * 9 / 5 + 32
-            suffix = "°F"
+            return Int((celsius * 9 / 5 + 32).rounded())
         }
+    }
 
-        return "\(Int(convertedValue.rounded()))\(suffix)"
+    static func unitSuffix(for unit: TemperatureUnit) -> String {
+        switch unit {
+        case .celsius:
+            return "°C"
+        case .fahrenheit:
+            return "°F"
+        }
+    }
+
+    static func text(celsius: Double, unit: TemperatureUnit) -> String {
+        "\(displayedIntegerValue(celsius: celsius, unit: unit))\(unitSuffix(for: unit))"
+    }
+
+    static func signedDeltaValue(fromCelsius: Double, toCelsius: Double, unit: TemperatureUnit) -> Int {
+        displayedIntegerValue(celsius: toCelsius, unit: unit) - displayedIntegerValue(celsius: fromCelsius, unit: unit)
+    }
+
+    static func signedDeltaText(fromCelsius: Double, toCelsius: Double, unit: TemperatureUnit) -> String {
+        let delta = signedDeltaValue(fromCelsius: fromCelsius, toCelsius: toCelsius, unit: unit)
+        let suffix = unitSuffix(for: unit)
+        if delta > 0 {
+            return "+\(delta)\(suffix)"
+        }
+        if delta < 0 {
+            return "\(delta)\(suffix)"
+        }
+        return "±0\(suffix)"
+    }
+
+    static func spreadText(maximumCelsius: Double, minimumCelsius: Double, unit: TemperatureUnit) -> String {
+        let spread = max(
+            0,
+            displayedIntegerValue(celsius: maximumCelsius, unit: unit)
+                - displayedIntegerValue(celsius: minimumCelsius, unit: unit)
+        )
+        return "\(spread)\(unitSuffix(for: unit))"
     }
 
     static func placeholder(unit: TemperatureUnit) -> String {
@@ -116,6 +147,37 @@ enum TemperatureFormatter {
 
     static func sourceText(sample: TemperatureSample?, capability: TemperatureCapability?) -> String {
         sample?.source.rawValue ?? capability?.source.rawValue ?? "--"
+    }
+
+    static func shortSourceName(for rawSourceText: String) -> String {
+        switch rawSourceText {
+        case "Battery IORegistry":
+            return "IORegistry"
+        case "NVMe SMART":
+            return "SMART"
+        case "HID Sensors":
+            return "HID"
+        case "IOReport Candidate":
+            return "IOReport"
+        default:
+            return rawSourceText
+        }
+    }
+
+    static func shortSourceText(sample: TemperatureSample?, capability: TemperatureCapability?) -> String {
+        shortSourceName(for: sourceText(sample: sample, capability: capability))
+    }
+
+    static func detailedSourceText(sample: TemperatureSample?, capability: TemperatureCapability?) -> String? {
+        guard let source = sample?.source ?? capability?.source else {
+            return nil
+        }
+        switch source {
+        case .smc:
+            return "Apple SMC"
+        case .hidSensors, .batteryIORegistry, .nvmeSMART, .ioReportCandidate:
+            return source.rawValue
+        }
     }
 
     static func rawKeyText(sample: TemperatureSample?, capability: TemperatureCapability?) -> String? {
