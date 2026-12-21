@@ -8,6 +8,7 @@ struct MenuBarPopupRowModel: Identifiable, Equatable {
     let averageValueText: String?
     let statusText: String?
     let reasonText: String?
+    let isStale: Bool
 
     init(row: TemperatureOverviewSnapshot.Row) {
         id = row.domain
@@ -16,6 +17,7 @@ struct MenuBarPopupRowModel: Identifiable, Equatable {
         averageValueText = row.averageValueText
         statusText = row.abnormalStatusText
         reasonText = row.reasonText
+        isStale = row.isStale
     }
 }
 
@@ -26,6 +28,7 @@ struct MenuBarPopupView: View {
     let openCompatibility: () -> Void
     let openSettings: () -> Void
     let quitApplication: () -> Void
+    var openMetricDetail: (TemperatureDomain) -> Void = { _ in }
 
     var body: some View {
         let localizer = runtime.localizer
@@ -37,67 +40,199 @@ struct MenuBarPopupView: View {
         let rows = snapshot.rows.map(MenuBarPopupRowModel.init)
         let updatedAtText = TemperatureTimestampFormatter.shortTimeText(snapshot.updatedAt, locale: localizer.locale)
 
-        VStack(alignment: .leading, spacing: 10) {
-            Text(snapshot.hottestValueText)
-                .font(.system(size: 32, weight: .semibold, design: .rounded))
-            HStack(spacing: 10) {
-                Text(localizer.string("popup.currentHottest"))
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(localizer.string("popup.updated", updatedAtText))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            headerSection(snapshot: snapshot, updatedAtText: updatedAtText, localizer: localizer)
 
-            Divider()
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    MenuBarPopupMetricRowView(
+                        row: row,
+                        localizer: localizer,
+                        action: { openMetricDetail(row.id) }
+                    )
 
-            ForEach(rows) { row in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .top, spacing: 12) {
-                        Text(row.title)
-                            .font(.subheadline.weight(.medium))
-                        Spacer()
-                        if let valueText = row.valueText {
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(valueText)
-                                    .font(.subheadline.weight(.semibold))
-                                if let averageValueText = row.averageValueText {
-                                    Text(localizer.string("popup.average", averageValueText))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        } else if let statusText = row.statusText {
-                            Text(statusText)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    if let reasonText = row.reasonText {
-                        Text(reasonText)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    if index < rows.count - 1 {
+                        Divider()
+                            .padding(.horizontal, 9)
                     }
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .temperatureCardSurface(cornerRadius: 8)
 
-            Divider()
-
-            HStack {
-                Button(localizer.string("popup.dashboard"), action: openDashboard)
-                Button(localizer.string("popup.compatibility"), action: openCompatibility)
-                Spacer()
-                Button(localizer.string("popup.settings"), action: openSettings)
-                Button(localizer.string("popup.quit"), role: .destructive, action: quitApplication)
-            }
-            .buttonStyle(.borderless)
+            footerSection(localizer: localizer)
         }
-        .padding(12)
-        .frame(width: 320)
+        .padding(10)
+        .frame(width: 264)
         .onAppear {
             AcceptanceCoordinator.shared.recordViewAppeared(.popup)
+        }
+    }
+
+    private func headerSection(
+        snapshot: TemperatureOverviewSnapshot,
+        updatedAtText: String,
+        localizer: AppLocalizer
+    ) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                TemperatureStyledText(
+                    text: snapshot.hottestValueText,
+                    numberSize: 26,
+                    numberWeight: .bold,
+                    numberDesign: .rounded
+                )
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+
+                if let hottestDomainTitle = snapshot.hottestDomainTitle {
+                    Text(hottestDomainTitle)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(Color.primary.opacity(0.07))
+                        )
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(localizer.string("popup.currentHottest"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(localizer.string("popup.updated", updatedAtText))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private func footerSection(localizer: AppLocalizer) -> some View {
+        HStack(spacing: 6) {
+            MenuBarPopupActionButton(title: localizer.string("popup.dashboard"), action: openDashboard)
+            MenuBarPopupActionButton(title: localizer.string("popup.compatibility"), action: openCompatibility)
+            Spacer(minLength: 2)
+            MenuBarPopupActionButton(title: localizer.string("popup.settings"), action: openSettings)
+            MenuBarPopupActionButton(title: localizer.string("popup.quit"), isDestructive: true, action: quitApplication)
+        }
+    }
+}
+
+private struct MenuBarPopupMetricRowView: View {
+    let row: MenuBarPopupRowModel
+    let localizer: AppLocalizer
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Image(systemName: TemperatureDomainIcon.systemName(for: row.id))
+                        .font(.system(size: 12))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 15, alignment: .center)
+
+                    Text(row.title)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 4)
+
+                    if let valueText = row.valueText {
+                        HStack(spacing: 6) {
+                            if let averageValueText = row.averageValueText {
+                                TemperatureStyledText(
+                                    text: localizer.string("popup.average", averageValueText),
+                                    numberSize: 10.5,
+                                    numberWeight: .regular
+                                )
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            }
+                            TemperatureStyledText(
+                                text: valueText,
+                                numberSize: 13,
+                                numberWeight: .semibold
+                            )
+                            .foregroundStyle(.primary)
+                            .frame(minWidth: 38, alignment: .trailing)
+                            .lineLimit(1)
+                        }
+                    } else if let statusText = row.statusText {
+                        TemperatureStatusBadge(
+                            text: statusText,
+                            tone: row.isStale ? .warning : .neutral
+                        )
+                    }
+                }
+
+                if row.valueText == nil, let reasonText = row.reasonText {
+                    Text(reasonText)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .padding(.leading, 21)
+                        .help(reasonText)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isHovered ? Color.primary.opacity(0.06) : Color.clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+    }
+}
+
+private struct MenuBarPopupActionButton: View {
+    let title: String
+    var isDestructive: Bool = false
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(role: isDestructive ? .destructive : nil, action: action) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(
+                    isDestructive
+                        ? Color.red.opacity(isHovered ? 1.0 : 0.85)
+                        : (isHovered ? Color.primary : Color.secondary)
+                )
+                .lineLimit(1)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 3.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(
+                            isHovered
+                                ? (isDestructive ? Color.red.opacity(0.10) : Color.primary.opacity(0.08))
+                                : Color.clear
+                        )
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovered = hovering
         }
     }
 }

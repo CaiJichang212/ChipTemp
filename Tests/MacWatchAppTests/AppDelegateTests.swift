@@ -87,9 +87,44 @@ final class AppDelegateTests: XCTestCase {
 
         NSApp.sendAction(settingsItem.action!, to: settingsItem.target, from: nil)
         XCTAssertTrue(firstWindow.isVisible)
+        XCTAssertEqual(firstWindow.toolbarStyle, .preference)
+        let toolbar = try XCTUnwrap(firstWindow.toolbar)
+        XCTAssertEqual(toolbar.items.count, 2)
+        XCTAssertEqual(toolbar.items.map(\.label), ["General", "Compatibility"])
+        for item in toolbar.items {
+            let img = try XCTUnwrap(item.image)
+            XCTAssertTrue(img.isTemplate)
+            XCTAssertEqual(img.size, NSSize(width: 24, height: 24))
+        }
 
         appDelegate.runtime.updateSettings { $0.language = .zhHans }
         try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(firstWindow.title, "设置")
+        XCTAssertEqual(toolbar.items.map(\.label), ["通用", "兼容性"])
+    }
+
+    @MainActor
+    func testMainWindowUsesFixedNonResizableFrame() throws {
+        let appDelegate = AppDelegate(
+            sessionHistoryRepository: InMemorySessionHistoryRepository(),
+            shouldSetupMenuBarOnLaunch: false,
+            shouldRegisterObserversOnLaunch: false,
+            shouldStartRuntimeOnLaunch: false,
+            shouldOpenMainWindowOnLaunch: false
+        )
+
+        appDelegate.applicationDidFinishLaunching(
+            Notification(name: NSApplication.didFinishLaunchingNotification)
+        )
+
+        WindowCommandCenter.shared.openMainWindow(route: .dashboard)
+
+        let mainWindow = try XCTUnwrap(
+            NSApp.windows.first(where: { $0.title == appDelegate.runtime.localizer.string("window.main.title") })
+        )
+        XCTAssertFalse(mainWindow.styleMask.contains(.resizable))
+        XCTAssertTrue(mainWindow.collectionBehavior.contains(.fullScreenNone))
+        XCTAssertEqual(mainWindow.contentMinSize, NSSize(width: 780, height: 612))
+        XCTAssertEqual(mainWindow.contentMaxSize, NSSize(width: 780, height: 612))
     }
 }

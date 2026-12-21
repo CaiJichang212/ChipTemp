@@ -41,19 +41,27 @@ struct TemperatureDetailView: View {
             localizer: localizer
         )
 
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(snapshot.title)
-                            .font(.title2.weight(.semibold))
-                        Text(snapshot.statusText)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: TemperatureDomainIcon.systemName(for: descriptor.domain))
+                        .font(.system(size: 16))
+                        .foregroundStyle(.secondary)
+                        .symbolRenderingMode(.hierarchical)
 
-                    Spacer()
+                    Text(snapshot.title)
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(1)
 
+                    TemperatureStatusBadge(
+                        text: snapshot.statusText,
+                        tone: snapshot.isHealthy ? .healthy : .warning
+                    )
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 8) {
                     if descriptor.detailMetricOptions.count > 1 {
                         Picker(localizer.string("detail.metric"), selection: $selectedMetricName) {
                             ForEach(descriptor.detailMetricOptions) { option in
@@ -61,7 +69,9 @@ struct TemperatureDetailView: View {
                             }
                         }
                         .pickerStyle(.segmented)
-                        .frame(width: 180)
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .fixedSize()
                     }
 
                     Picker(localizer.string("detail.range"), selection: $selectedRange) {
@@ -70,23 +80,30 @@ struct TemperatureDetailView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: 320)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
                 }
-
-                statGrid(snapshot: snapshot, localizer: localizer)
-
-                metaCard(snapshot: snapshot, localizer: localizer)
-
-                TemperatureTrendView(
-                    title: localizer.string("detail.trendTitle", snapshot.title),
-                    series: series,
-                    fallbackText: snapshot.trendFallbackText,
-                    unit: runtime.settings.temperatureUnit,
-                    localizer: localizer
-                )
             }
-            .padding(24)
+            .fixedSize(horizontal: false, vertical: true)
+
+            statStrip(snapshot: snapshot, localizer: localizer)
+                .fixedSize(horizontal: false, vertical: true)
+
+            metaBar(snapshot: snapshot, localizer: localizer)
+                .fixedSize(horizontal: false, vertical: true)
+
+            TemperatureTrendView(
+                title: localizer.string("detail.trendTitle", snapshot.title),
+                series: series,
+                fallbackText: snapshot.trendFallbackText,
+                unit: runtime.settings.temperatureUnit,
+                localizer: localizer,
+                fillsAvailableHeight: true
+            )
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .navigationTitle(descriptor.localizedTitle(localizer))
         .task {
             guard hasAppliedDefaultRange == false else {
@@ -114,58 +131,88 @@ struct TemperatureDetailView: View {
         }
     }
 
-    private func statGrid(snapshot: TemperatureDetailSnapshot, localizer: AppLocalizer) -> some View {
-        LazyVGrid(
-            columns: [
-                GridItem(.flexible(), spacing: 12),
-                GridItem(.flexible(), spacing: 12),
-                GridItem(.flexible(), spacing: 12),
-            ],
-            spacing: 12
-        ) {
-            statCard(label: localizer.string("detail.current"), value: snapshot.currentValueText)
-            statCard(label: localizer.string("detail.maximum"), value: snapshot.maximumText)
-            statCard(label: localizer.string("detail.minimum"), value: snapshot.minimumText)
-            statCard(label: localizer.string("detail.average"), value: snapshot.averageText)
-            statCard(label: localizer.string("detail.peakTime"), value: snapshot.peakTimeText)
-            statCard(label: localizer.string("detail.source"), value: snapshot.sourceText)
+    private func statStrip(snapshot: TemperatureDetailSnapshot, localizer: AppLocalizer) -> some View {
+        HStack(spacing: 0) {
+            statColumn(label: localizer.string("detail.current"), value: snapshot.currentValueText)
+            Divider().frame(height: 28)
+            statColumn(label: localizer.string("detail.maximum"), value: snapshot.maximumText)
+            Divider().frame(height: 28)
+            statColumn(label: localizer.string("detail.minimum"), value: snapshot.minimumText)
+            Divider().frame(height: 28)
+            statColumn(label: localizer.string("detail.average"), value: snapshot.averageText)
+            Divider().frame(height: 28)
+            statColumn(label: localizer.string("detail.peakTime"), value: snapshot.peakTimeText)
+            Divider().frame(height: 28)
+            statColumn(label: localizer.string("detail.source"), value: snapshot.sourceText)
         }
+        .frame(maxWidth: .infinity)
+        .temperatureCardSurface(cornerRadius: 10)
     }
 
-    private func statCard(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func statColumn(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             Text(label)
-                .font(.caption)
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-            Text(value)
-                .font(.title3.weight(.semibold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
-        .padding(14)
-        .background(.background, in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func metaCard(snapshot: TemperatureDetailSnapshot, localizer: AppLocalizer) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(localizer.string("detail.sampling"))
-                .font(.headline)
-            Text(localizer.string("detail.realtimeInterval", Int(runtime.effectiveRealtimeInterval(for: descriptor.domain))))
-                .foregroundStyle(.secondary)
-            Text(localizer.string("detail.state", snapshot.statusText))
-                .foregroundStyle(.secondary)
-            Text(localizer.string("detail.samplesInRange", snapshot.sampleSummaryText))
-                .foregroundStyle(.secondary)
-            if let rawKeyText = snapshot.rawKeyText {
-                Text(localizer.string("detail.rawKey", rawKeyText))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            TemperatureStyledText(
+                text: value,
+                numberSize: 15,
+                numberWeight: .semibold
+            )
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+    }
+
+    private func metaBar(snapshot: TemperatureDetailSnapshot, localizer: AppLocalizer) -> some View {
+        HStack(spacing: 10) {
+            Label(
+                localizer.string("detail.intervalShort", Int(runtime.effectiveRealtimeInterval(for: descriptor.domain))),
+                systemImage: "timer"
+            )
+            .lineLimit(1)
+
+            Text("·")
+
+            Text(localizer.string("detail.state", snapshot.statusText))
+                .lineLimit(1)
+
+            Text("·")
+
+            Text(localizer.string("detail.samplesInRange", snapshot.sampleSummaryText))
+                .lineLimit(1)
+
+            if let rawKeyText = snapshot.rawKeyText {
+                Text("·")
+
+                HStack(spacing: 5) {
+                    Text(localizer.string("detail.rawKeyLabel"))
+                        .lineLimit(1)
+
+                    Text(rawKeyText)
+                        .font(.system(size: 11, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .help(rawKeyText)
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .temperatureCardSurface(cornerRadius: 8, useMaterial: true)
     }
 
     private func rangeLabel(_ range: TemperatureHistoryRange, localizer: AppLocalizer) -> String {
@@ -207,6 +254,7 @@ struct TemperatureDetailSnapshot: Equatable {
     let title: String
     let currentValueText: String
     let statusText: String
+    let isHealthy: Bool
     let sampleSummaryText: String
     let maximumText: String
     let minimumText: String
@@ -242,6 +290,7 @@ struct TemperatureDetailSnapshot: Equatable {
             localizer: localizer
         )
         statusText = liveStatus == localizer.string("status.waiting") ? fallbackText : liveStatus
+        isHealthy = currentSample?.quality == .valid
 
         guard let series else {
             sampleSummaryText = fallbackText

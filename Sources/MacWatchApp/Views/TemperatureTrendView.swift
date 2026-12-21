@@ -8,78 +8,45 @@ struct TemperatureTrendView: View {
     let fallbackText: String
     let unit: TemperatureUnit
     let localizer: AppLocalizer
+    var chartHeight: CGFloat = 200
+    var fillsAvailableHeight: Bool = false
 
     @State private var highlightedSample: TemperatureSample?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
 
-            if let series, validSamples(series).isEmpty == false {
-                Chart {
-                    ForEach(TemperatureTrendSegments.renderSegments(for: series)) { segment in
-                        ForEach(segment.samples) { sample in
-                            if let valueCelsius = sample.valueCelsius {
-                                LineMark(
-                                    x: .value("Time", sample.timestamp),
-                                    y: .value("Temperature", chartValue(valueCelsius)),
-                                    series: .value("Segment", segment.id)
-                                )
-                                .interpolationMethod(.catmullRom)
-                            }
-                        }
-                    }
-
-                    if let highlightedSample,
-                       let valueCelsius = highlightedSample.valueCelsius {
-                        RuleMark(x: .value("Selected Time", highlightedSample.timestamp))
-                            .foregroundStyle(.secondary.opacity(0.4))
-                        PointMark(
-                            x: .value("Selected Time", highlightedSample.timestamp),
-                            y: .value("Selected Temperature", chartValue(valueCelsius))
-                        )
-                        .symbolSize(60)
-                    }
-                }
-                .frame(height: 240)
-                .chartLegend(.hidden)
-                .chartOverlay { proxy in
-                    GeometryReader { geometry in
-                        Rectangle()
-                            .fill(.clear)
-                            .contentShape(Rectangle())
-                            .onContinuousHover { phase in
-                                switch phase {
-                                case let .active(location):
-                                    let frame = geometry[proxy.plotAreaFrame]
-                                    let relativeX = location.x - frame.origin.x
-                                    guard relativeX >= 0,
-                                          relativeX <= proxy.plotAreaSize.width,
-                                          let date: Date = proxy.value(atX: relativeX) else {
-                                        highlightedSample = nil
-                                        return
-                                    }
-                                    highlightedSample = TemperatureTrendHoverResolver.nearestSample(
-                                        to: date,
-                                        in: validSamples(series)
-                                    )
-                                case .ended:
-                                    highlightedSample = nil
-                                }
-                            }
-                    }
-                }
+                Spacer()
 
                 if let highlightedSample {
-                    HStack {
-                        Text(Self.timeFormatter(locale: localizer.locale).string(from: highlightedSample.timestamp))
-                        if let valueCelsius = highlightedSample.valueCelsius {
-                            Text(TemperatureFormatter.text(celsius: valueCelsius, unit: unit))
-                        }
+                    let timeText = Self.timeFormatter(locale: localizer.locale).string(from: highlightedSample.timestamp)
+                    if let valueCelsius = highlightedSample.valueCelsius {
+                        let valueText = TemperatureFormatter.text(celsius: valueCelsius, unit: unit)
+                        TemperatureStyledText(
+                            text: "\(timeText) · \(valueText)",
+                            numberSize: 11,
+                            numberWeight: .medium
+                        )
+                        .foregroundStyle(.secondary)
+                    } else {
+                        Text(timeText)
+                            .font(.caption.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
                     }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                }
+            }
+
+            if let series, validSamples(series).isEmpty == false {
+                if fillsAvailableHeight {
+                    chartView(for: series)
+                        .frame(minHeight: 130, maxHeight: .infinity)
+                } else {
+                    chartView(for: series)
+                        .frame(height: chartHeight)
                 }
 
                 if series.gaps.isEmpty == false {
@@ -87,15 +54,78 @@ struct TemperatureTrendView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+            } else if fillsAvailableHeight {
+                Text(fallbackText)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 130, maxHeight: .infinity, alignment: .center)
             } else {
                 Text(fallbackText)
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 160, alignment: .center)
+                    .frame(maxWidth: .infinity, minHeight: max(140, chartHeight), alignment: .center)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(.background, in: RoundedRectangle(cornerRadius: 8))
+        .frame(
+            maxWidth: .infinity,
+            maxHeight: fillsAvailableHeight ? .infinity : nil,
+            alignment: fillsAvailableHeight ? .topLeading : .leading
+        )
+        .padding(14)
+        .temperatureCardSurface(cornerRadius: 10)
+    }
+
+    private func chartView(for series: TemperatureSeries) -> some View {
+        Chart {
+            ForEach(TemperatureTrendSegments.renderSegments(for: series)) { segment in
+                ForEach(segment.samples) { sample in
+                    if let valueCelsius = sample.valueCelsius {
+                        LineMark(
+                            x: .value("Time", sample.timestamp),
+                            y: .value("Temperature", chartValue(valueCelsius)),
+                            series: .value("Segment", segment.id)
+                        )
+                        .interpolationMethod(.catmullRom)
+                    }
+                }
+            }
+
+            if let highlightedSample,
+               let valueCelsius = highlightedSample.valueCelsius {
+                RuleMark(x: .value("Selected Time", highlightedSample.timestamp))
+                    .foregroundStyle(.secondary.opacity(0.4))
+                PointMark(
+                    x: .value("Selected Time", highlightedSample.timestamp),
+                    y: .value("Selected Temperature", chartValue(valueCelsius))
+                )
+                .symbolSize(60)
+            }
+        }
+        .chartLegend(.hidden)
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Rectangle()
+                    .fill(.clear)
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case let .active(location):
+                            let frame = geometry[proxy.plotAreaFrame]
+                            let relativeX = location.x - frame.origin.x
+                            guard relativeX >= 0,
+                                  relativeX <= proxy.plotAreaSize.width,
+                                  let date: Date = proxy.value(atX: relativeX) else {
+                                highlightedSample = nil
+                                return
+                            }
+                            highlightedSample = TemperatureTrendHoverResolver.nearestSample(
+                                to: date,
+                                in: validSamples(series)
+                            )
+                        case .ended:
+                            highlightedSample = nil
+                        }
+                    }
+            }
+        }
     }
 
     private func validSamples(_ series: TemperatureSeries) -> [TemperatureSample] {

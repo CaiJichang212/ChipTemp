@@ -14,24 +14,31 @@ struct ContentView: View {
             List(selection: $selection) {
                 Section(localizer.string("navigation.overview")) {
                     Label(localizer.string("dashboard.title"), systemImage: "rectangle.grid.2x2")
+                        .symbolRenderingMode(.hierarchical)
                         .tag(MainWindowRoute.dashboard)
                     Label(localizer.string("navigation.compatibility"), systemImage: "checklist")
+                        .symbolRenderingMode(.hierarchical)
                         .tag(MainWindowRoute.compatibility)
                 }
 
                 Section(localizer.string("navigation.metrics")) {
                     ForEach(TemperatureMetricCatalog.overviewMetrics) { descriptor in
-                        Label(descriptor.localizedTitle(localizer), systemImage: iconName(for: descriptor.domain))
-                            .tag(MainWindowRoute.detail(descriptor.domain))
+                        Label(
+                            descriptor.localizedTitle(localizer),
+                            systemImage: TemperatureDomainIcon.systemName(for: descriptor.domain)
+                        )
+                        .symbolRenderingMode(.hierarchical)
+                        .tag(MainWindowRoute.detail(descriptor.domain))
                     }
                 }
             }
             .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(174)
         } detail: {
             detailView
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(minWidth: 760, minHeight: 560)
+        .frame(width: 780, height: 612)
         .sheet(isPresented: $showFirstRunGuide) {
             FirstRunGuideView(
                 context: runtime.firstRunGuideContext,
@@ -69,23 +76,6 @@ struct ContentView: View {
             case let .detail(domain):
                 TemperatureDetailView(descriptor: TemperatureMetricCatalog.requiredMetric(for: domain))
             }
-        }
-    }
-
-    private func iconName(for domain: TemperatureDomain) -> String {
-        switch domain {
-        case .cpu:
-            return "cpu"
-        case .gpu:
-            return "display"
-        case .ssd:
-            return "internaldrive"
-        case .battery:
-            return "battery.100"
-        case .system:
-            return "fanblades"
-        case .sensor:
-            return "dot.scope"
         }
     }
 }

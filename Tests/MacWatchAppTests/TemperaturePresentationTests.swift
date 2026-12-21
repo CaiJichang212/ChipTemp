@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import MacWatchCore
 @testable import MacWatchApp
@@ -739,6 +740,202 @@ final class TemperaturePresentationTests: XCTestCase {
 
         XCTAssertEqual(renderSegments.map(\.id), ["cpu.temperature.hottest-segment-0", "cpu.temperature.hottest-segment-1"])
         XCTAssertEqual(renderSegments.map(\.samples.count), [2, 1])
+    }
+
+    func testOverviewSnapshotExposesHottestDomainTitleTotalCountAndShortSourceText() throws {
+        let sessionID = UUID()
+        let timestamp = Date(timeIntervalSince1970: 1_200)
+        let cpuSample = try TemperatureSample.makeValid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.cpuHottest,
+            domain: .cpu,
+            deviceID: "cpu",
+            displayName: "CPU Hottest",
+            valueCelsius: 71.0,
+            source: .hidSensors
+        )
+        let gpuSample = try TemperatureSample.makeValid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.gpuHottest,
+            domain: .gpu,
+            deviceID: "gpu",
+            displayName: "GPU Hottest",
+            valueCelsius: 58.0,
+            source: .smc
+        )
+        let ssdSample = try TemperatureSample.makeValid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.ssdInternal,
+            domain: .ssd,
+            deviceID: "ssd",
+            displayName: "Internal SSD",
+            valueCelsius: 41.0,
+            source: .nvmeSMART
+        )
+        let batterySample = try TemperatureSample.makeValid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.battery,
+            domain: .battery,
+            deviceID: "battery",
+            displayName: "Battery",
+            valueCelsius: 33.0,
+            source: .batteryIORegistry
+        )
+
+        let state = LiveTemperatureState(
+            sessionID: sessionID,
+            updatedAt: timestamp,
+            samplesByMetricName: [
+                TemperatureMetricName.cpuHottest: cpuSample,
+                TemperatureMetricName.gpuHottest: gpuSample,
+                TemperatureMetricName.ssdInternal: ssdSample,
+                TemperatureMetricName.battery: batterySample,
+            ],
+            capabilitiesByDomain: [
+                .cpu: capability(sessionID: sessionID, domain: .cpu, source: .hidSensors, supported: true, readable: true, reasonCode: "ok", timestamp: timestamp),
+                .gpu: capability(sessionID: sessionID, domain: .gpu, source: .smc, supported: true, readable: true, reasonCode: "ok", timestamp: timestamp),
+                .ssd: capability(sessionID: sessionID, domain: .ssd, source: .nvmeSMART, supported: true, readable: true, reasonCode: "ok", timestamp: timestamp),
+                .battery: capability(sessionID: sessionID, domain: .battery, source: .batteryIORegistry, supported: true, readable: true, reasonCode: "ok", timestamp: timestamp),
+            ],
+            hottestValidSample: cpuSample
+        )
+
+        let snapshot = TemperatureOverviewSnapshot(liveState: state, settings: .default, localizer: .english)
+
+        XCTAssertEqual(snapshot.hottestDomainTitle, AppLocalizer.english.metricTitle(for: .cpu))
+        XCTAssertEqual(snapshot.totalMetricCount, 6)
+        XCTAssertEqual(snapshot.rows.first(where: { $0.domain == .battery })?.shortSourceText, "IORegistry")
+        XCTAssertEqual(snapshot.rows.first(where: { $0.domain == .ssd })?.shortSourceText, "SMART")
+        XCTAssertEqual(snapshot.rows.first(where: { $0.domain == .cpu })?.shortSourceText, "HID")
+        XCTAssertEqual(snapshot.rows.first(where: { $0.domain == .gpu })?.shortSourceText, "SMC")
+    }
+
+    func testCompatibilitySnapshotSuppressesHealthyOkReasonAndKeepsAbnormalReason() throws {
+        let sessionID = UUID()
+        let timestamp = Date(timeIntervalSince1970: 1_300)
+        let cpuSample = try TemperatureSample.makeValid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.cpuHottest,
+            domain: .cpu,
+            deviceID: "cpu",
+            displayName: "CPU Hottest",
+            valueCelsius: 64.0,
+            source: .hidSensors
+        )
+        let ssdFailed = try TemperatureSample.makeInvalid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.ssdInternal,
+            domain: .ssd,
+            deviceID: "ssd",
+            displayName: "Internal SSD",
+            quality: .readFailed,
+            source: .nvmeSMART,
+            errorCode: "readFailed"
+        )
+
+        let state = LiveTemperatureState(
+            sessionID: sessionID,
+            updatedAt: timestamp,
+            samplesByMetricName: [
+                TemperatureMetricName.cpuHottest: cpuSample,
+                TemperatureMetricName.ssdInternal: ssdFailed,
+            ],
+            capabilitiesByDomain: [
+                .cpu: capability(sessionID: sessionID, domain: .cpu, source: .hidSensors, supported: true, readable: true, reasonCode: "ok", timestamp: timestamp),
+                .battery: capability(sessionID: sessionID, domain: .battery, source: .batteryIORegistry, supported: true, readable: true, reasonCode: "valid", timestamp: timestamp),
+                .gpu: capability(sessionID: sessionID, domain: .gpu, source: .smc, supported: false, readable: false, reasonCode: "unsupported", timestamp: timestamp),
+                .ssd: capability(sessionID: sessionID, domain: .ssd, source: .nvmeSMART, supported: false, readable: false, reasonCode: "readFailed", timestamp: timestamp),
+            ],
+            hottestValidSample: cpuSample
+        )
+
+        let snapshot = CompatibilitySnapshot(liveState: state, localizer: .english)
+
+        let cpuRow = try XCTUnwrap(snapshot.rows.first(where: { $0.domain == .cpu }))
+        XCTAssertTrue(cpuRow.isHealthy)
+        XCTAssertNil(cpuRow.abnormalReasonText)
+
+        let batteryRow = try XCTUnwrap(snapshot.rows.first(where: { $0.domain == .battery }))
+        XCTAssertTrue(batteryRow.isHealthy)
+        XCTAssertNil(batteryRow.abnormalReasonText)
+
+        let gpuRow = try XCTUnwrap(snapshot.rows.first(where: { $0.domain == .gpu }))
+        XCTAssertFalse(gpuRow.isHealthy)
+        XCTAssertEqual(gpuRow.reasonText, "This temperature metric is not supported on this Mac.")
+        XCTAssertEqual(gpuRow.abnormalReasonText, gpuRow.reasonText)
+
+        let ssdRow = try XCTUnwrap(snapshot.rows.first(where: { $0.domain == .ssd }))
+        XCTAssertFalse(ssdRow.isHealthy)
+        XCTAssertEqual(ssdRow.reasonText, "ChipTemp could not read the latest temperature.")
+        XCTAssertEqual(ssdRow.abnormalReasonText, ssdRow.reasonText)
+    }
+
+    func testNewUILocalizationKeysResolveInChineseAndEnglish() {
+        let keys = [
+            "settings.tab.general",
+            "compatibility.column.device",
+            "compatibility.column.source",
+            "compatibility.column.rawKey",
+            "compatibility.column.status",
+            "detail.intervalShort",
+            "detail.rawKeyLabel",
+        ]
+
+        for key in keys {
+            let chinese = AppLocalizer.chinese.string(key)
+            let english = AppLocalizer.english.string(key)
+            XCTAssertFalse(chinese.isEmpty, "Chinese localization should not be empty for \(key)")
+            XCTAssertNotEqual(chinese, key, "Chinese localization should resolve for \(key)")
+            XCTAssertFalse(english.isEmpty, "English localization should not be empty for \(key)")
+            XCTAssertNotEqual(english, key, "English localization should resolve for \(key)")
+        }
+
+        XCTAssertEqual(AppLocalizer.chinese.metricTitle(for: .ssd), "SSD")
+        XCTAssertEqual(AppLocalizer.english.metricTitle(for: .ssd), "SSD")
+    }
+
+    func testTemperatureUnitTypographySplitsUnitsAndScalesDownSystemFont() throws {
+        XCTAssertEqual(
+            TemperatureUnitTypography.segments(in: "52°C"),
+            [.text("52"), .unit("°C")]
+        )
+        XCTAssertEqual(
+            TemperatureUnitTypography.segments(in: "--°F"),
+            [.text("--"), .unit("°F")]
+        )
+        XCTAssertEqual(
+            TemperatureUnitTypography.segments(in: "平均 38°C"),
+            [.text("平均 38"), .unit("°C")]
+        )
+        XCTAssertEqual(
+            TemperatureUnitTypography.segments(in: "10:27 · 39℉"),
+            [.text("10:27 · 39"), .unit("°F")]
+        )
+        XCTAssertEqual(
+            TemperatureUnitTypography.segments(in: "SMC"),
+            [.text("SMC")]
+        )
+
+        XCTAssertEqual(TemperatureUnitTypography.unitPointSize(for: 30), 24)
+        XCTAssertEqual(TemperatureUnitTypography.unitPointSize(for: 20), 16)
+        XCTAssertEqual(TemperatureUnitTypography.unitPointSize(for: 15), 13)
+        XCTAssertEqual(TemperatureUnitTypography.unitPointSize(for: 13), 11)
+
+        let title = TemperatureDisplayText(text: "52°C", statusSuffix: nil, isStale: false)
+        let attributed = TemperatureUnitTypography.menuBarAttributedString(for: title)
+        XCTAssertEqual(attributed.string, "52°C")
+
+        let numberFont = try XCTUnwrap(attributed.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+        let unitFont = try XCTUnwrap(attributed.attribute(.font, at: 2, effectiveRange: nil) as? NSFont)
+        XCTAssertNotEqual(unitFont.familyName, "Times New Roman")
+        XCTAssertEqual(unitFont.familyName, numberFont.familyName)
+        XCTAssertLessThan(unitFont.pointSize, numberFont.pointSize)
     }
 }
 

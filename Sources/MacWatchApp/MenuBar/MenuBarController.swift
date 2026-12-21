@@ -7,13 +7,15 @@ final class MenuBarController: NSObject {
     private let statusItem: NSStatusItem
     private let runtime: MacWatchRuntime
     private let popover = NSPopover()
+    private var hostingController: NSViewController?
 
     init(
         runtime: MacWatchRuntime,
         openDashboard: @escaping () -> Void,
         openCompatibility: @escaping () -> Void,
         openSettings: @escaping () -> Void,
-        quitApplication: @escaping () -> Void
+        quitApplication: @escaping () -> Void,
+        openMetricDetail: @escaping (TemperatureDomain) -> Void = { _ in }
     ) {
         self.runtime = runtime
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -36,14 +38,22 @@ final class MenuBarController: NSObject {
                 quitApplication: { [weak self] in
                     self?.closePopover()
                     quitApplication()
+                },
+                openMetricDetail: { [weak self] domain in
+                    self?.closePopover()
+                    openMetricDetail(domain)
                 }
             )
         }
         .environmentObject(runtime)
 
+        let hostingController = NSHostingController(rootView: popupView)
+        hostingController.sizingOptions = [.preferredContentSize]
+        self.hostingController = hostingController
+
         popover.behavior = .transient
-        popover.contentSize = NSSize(width: 320, height: 392)
-        popover.contentViewController = NSHostingController(rootView: popupView)
+        popover.contentViewController = hostingController
+        updatePopoverSize()
 
         configureStatusItem()
     }
@@ -93,16 +103,20 @@ final class MenuBarController: NSObject {
             return
         }
 
-        button.attributedTitle = NSAttributedString(
-            string: title.fullText,
-            attributes: [
-                .foregroundColor: title.isStale ? NSColor.secondaryLabelColor : NSColor.labelColor
-            ]
-        )
+        button.attributedTitle = TemperatureUnitTypography.menuBarAttributedString(for: title)
         button.alphaValue = title.isStale ? 0.72 : 1.0
     }
 
+    private func updatePopoverSize() {
+        guard let hostingController else {
+            return
+        }
+        let fitting = hostingController.view.fittingSize
+        popover.contentSize = NSSize(width: 264, height: max(220, fitting.height))
+    }
+
     private func showPopover(relativeTo button: NSStatusBarButton) {
+        updatePopoverSize()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }

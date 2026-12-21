@@ -17,13 +17,31 @@ struct TemperatureOverviewSnapshot: Equatable {
         var id: TemperatureDomain { domain }
 
         var isNormal: Bool { abnormalStatusText == nil }
+
+        var shortSourceText: String {
+            switch sourceText {
+            case "Battery IORegistry":
+                return "IORegistry"
+            case "NVMe SMART":
+                return "SMART"
+            case "HID Sensors":
+                return "HID"
+            case "IOReport Candidate":
+                return "IOReport"
+            default:
+                return sourceText
+            }
+        }
     }
 
     let hottestValueText: String
+    let hottestDomainTitle: String?
     let updatedAt: Date?
     let rows: [Row]
     let availableMetricCount: Int
     let unavailableMetricTitles: [String]
+
+    var totalMetricCount: Int { rows.count }
 
     init(
         liveState: LiveTemperatureState?,
@@ -36,6 +54,9 @@ struct TemperatureOverviewSnapshot: Equatable {
             }
             return TemperatureFormatter.text(celsius: value, unit: settings.temperatureUnit)
         } ?? TemperatureFormatter.placeholder(unit: settings.temperatureUnit)
+        hottestDomainTitle = liveState?.hottestValidSample.map {
+            localizer.metricTitle(for: $0.domain)
+        }
         updatedAt = liveState?.updatedAt
 
         rows = TemperatureMetricCatalog.overviewMetrics.map { descriptor in

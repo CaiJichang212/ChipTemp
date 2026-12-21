@@ -22,43 +22,64 @@ struct FirstRunGuideView: View {
     var body: some View {
         let localizer = AppLocalizer.resolve(language: language)
 
-        VStack(alignment: .leading, spacing: 18) {
-            Text(localizer.string("firstRun.title"))
-                .font(.largeTitle)
-                .fontWeight(.semibold)
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(localizer.string("firstRun.title"))
+                    .font(.title2.weight(.semibold))
 
-            Text(localizer.string("firstRun.intro"))
-                .font(.body)
+                Text(localizer.string("firstRun.intro"))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(localizer.string("firstRun.deviceRecognition"))
                     .font(.headline)
-                Text(localizer.string("firstRun.model", context.modelIdentifier ?? "--"))
-                    .font(.body)
-                Text(localizer.string("firstRun.chip", context.chipName ?? "--"))
-                    .font(.body)
-                Text(localizer.string(
-                    "firstRun.compatibilityStatus",
-                    context.isSupportedTargetMachine
-                        ? localizer.string("firstRun.compatibility.inScope")
-                        : localizer.string("firstRun.compatibility.outOfScope")
-                ))
-                    .font(.body)
-                Text(localizer.firstRunSupportMessage(context: context))
-                    .font(.body)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(localizer.string("firstRun.model", context.modelIdentifier ?? "--"))
+                            .font(.footnote)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Text(localizer.string("firstRun.chip", context.chipName ?? "--"))
+                            .font(.footnote)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Text(localizer.string(
+                            "firstRun.compatibilityStatus",
+                            context.isSupportedTargetMachine
+                                ? localizer.string("firstRun.compatibility.inScope")
+                                : localizer.string("firstRun.compatibility.outOfScope")
+                        ))
+                        .font(.footnote)
+                        .foregroundStyle(context.isSupportedTargetMachine ? .primary : .secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    Divider()
+
+                    Text(localizer.firstRunSupportMessage(context: context))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(12)
+                .temperatureCardSurface(cornerRadius: 8, useMaterial: true)
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(localizer.string("firstRun.privacy"))
+                    .font(.headline)
+                Text(localizer.string("firstRun.privacyBody"))
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
             }
 
             Divider()
 
-            Text(localizer.string("firstRun.privacy"))
-                .font(.headline)
-            Text(localizer.string("firstRun.privacyBody"))
-                .font(.body)
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 Text(localizer.string("firstRun.initialConfiguration"))
                     .font(.headline)
 
@@ -89,13 +110,14 @@ struct FirstRunGuideView: View {
                 Button(localizer.string("firstRun.startMonitoring")) {
                     onContinue(configuration)
                 }
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
             }
         }
         .onAppear {
             AcceptanceCoordinator.shared.recordViewAppeared(.firstRunGuide)
         }
-        .padding(28)
-        .frame(minWidth: 520)
+        .padding(20)
+        .frame(width: 500)
     }
 }

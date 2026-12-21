@@ -33,7 +33,7 @@
 "metric.average" = "平均";
 "metric.cpu" = "CPU";
 "metric.gpu" = "GPU";
-"metric.ssd" = "SSD/NAND";
+"metric.ssd" = "SSD";
 "metric.battery" = "电池";
 "metric.system" = "系统";
 "metric.sensor" = "传感器";
@@ -137,3 +137,11 @@
 "reason.wake" = "唤醒后采样正在恢复。";
 "reason.detectFailed" = "芯温无法确定设备兼容性。";
 "reason.historyCleared" = "当前会话历史已清除。";
+
+"settings.tab.general" = "通用";
+"compatibility.column.device" = "设备";
+"compatibility.column.source" = "数据来源";
+"compatibility.column.rawKey" = "原始键";
+"compatibility.column.status" = "状态";
+"detail.intervalShort" = "间隔 %d 秒";
+"detail.rawKeyLabel" = "原始键";

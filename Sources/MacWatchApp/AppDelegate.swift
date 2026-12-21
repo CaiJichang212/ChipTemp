@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarController: MenuBarController?
     private var mainWindow: NSWindow?
     private var settingsWindow: NSWindow?
+    private var settingsToolbarController: SettingsWindowToolbarController?
     private var observers: [NSObjectProtocol] = []
     let runtime: MacWatchRuntime
     private lazy var appMenuController = AppMenuController(
@@ -106,7 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 openDashboard: { [weak self] in self?.openDashboard() },
                 openCompatibility: { [weak self] in self?.openCompatibility() },
                 openSettings: { [weak self] in self?.openSettings() },
-                quitApplication: { [weak self] in self?.quitApplication() }
+                quitApplication: { [weak self] in self?.quitApplication() },
+                openMetricDetail: { [weak self] domain in self?.openMetricDetail(domain) }
             )
             runtime.stateDidChange = { [weak self] state in
                 guard let self else {
@@ -231,6 +233,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowCommandCenter.openMainWindow(route: .compatibility)
     }
 
+    private func openMetricDetail(_ domain: TemperatureDomain) {
+        NSApp.activate(ignoringOtherApps: true)
+        windowCommandCenter.openMainWindow(route: .detail(domain))
+    }
+
     private func openSettings() {
         NSApp.activate(ignoringOtherApps: true)
         showSettingsWindow()
@@ -250,6 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let localizer = runtime.localizer
         mainWindow?.title = localizer.string("window.main.title")
         settingsWindow?.title = localizer.string("window.settings.title")
+        settingsToolbarController?.refreshLabels(localizer: localizer)
     }
 
     private func showMainWindow() {
@@ -266,10 +274,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .environmentObject(runtime)
         )
         let window = NSWindow(contentViewController: hostingController)
+        let contentSize = NSSize(width: 780, height: 612)
         window.title = runtime.localizer.string("window.main.title")
-        window.setContentSize(NSSize(width: 860, height: 620))
-        window.minSize = NSSize(width: 760, height: 560)
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.setContentSize(contentSize)
+        window.contentMinSize = contentSize
+        window.contentMaxSize = contentSize
+        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.collectionBehavior = [.fullScreenNone]
+        window.toolbarStyle = .unifiedCompact
         window.isReleasedWhenClosed = false
         window.center()
         mainWindow = window
@@ -284,17 +296,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        let toolbarController = SettingsWindowToolbarController(localizer: runtime.localizer)
+        settingsToolbarController = toolbarController
+
         let hostingController = NSHostingController(
             rootView: RuntimeLocalizedRoot {
-                SettingsView()
+                SettingsView(tabController: toolbarController)
             }
                 .environmentObject(runtime)
-                .frame(width: 520)
         )
         let window = NSWindow(contentViewController: hostingController)
         window.title = runtime.localizer.string("window.settings.title")
-        window.setContentSize(NSSize(width: 520, height: 420))
+        window.toolbar = toolbarController.toolbar
+        window.toolbarStyle = .preference
+        let contentSize = NSSize(width: 560, height: 420)
+        window.setContentSize(contentSize)
+        window.contentMinSize = contentSize
+        window.contentMaxSize = contentSize
         window.styleMask = [.titled, .closable]
+        window.collectionBehavior = [.fullScreenNone]
         window.isReleasedWhenClosed = false
         window.center()
         settingsWindow = window
