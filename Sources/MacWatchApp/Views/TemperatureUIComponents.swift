@@ -8,16 +8,48 @@ enum TemperatureDomainIcon {
         case .cpu:
             return "cpu"
         case .gpu:
-            return "display"
+            return "memorychip"
         case .ssd:
             return "internaldrive"
         case .battery:
             return "battery.100"
         case .system:
-            return "fanblades"
+            return "laptopcomputer"
         case .sensor:
-            return "dot.scope"
+            return "sensor.tag.radiowaves.forward"
         }
+    }
+}
+
+enum TemperatureThermalPalette {
+    static func color(for level: TemperatureThermalLevel, colorScheme: ColorScheme) -> Color {
+        switch level {
+        case .normal:
+            return colorScheme == .dark
+                ? Color(red: 0.24, green: 0.82, blue: 0.48)
+                : Color(red: 0.11, green: 0.58, blue: 0.30)
+        case .warm:
+            return colorScheme == .dark
+                ? Color(red: 1.00, green: 0.62, blue: 0.22)
+                : Color(red: 0.85, green: 0.43, blue: 0.08)
+        case .hot:
+            return colorScheme == .dark
+                ? Color(red: 0.98, green: 0.36, blue: 0.34)
+                : Color(red: 0.82, green: 0.20, blue: 0.18)
+        }
+    }
+
+    static func foregroundColor(
+        level: TemperatureThermalLevel?,
+        colorScheme: ColorScheme,
+        isStale: Bool = false,
+        fallback: Color = .primary
+    ) -> Color {
+        guard let level else {
+            return fallback
+        }
+        let resolved = color(for: level, colorScheme: colorScheme)
+        return isStale ? resolved.opacity(0.62) : resolved
     }
 }
 

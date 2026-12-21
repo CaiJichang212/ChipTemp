@@ -67,6 +67,13 @@ struct TemperatureDashboardView: View {
                 numberWeight: .bold,
                 numberDesign: .rounded
             )
+            .foregroundStyle(
+                TemperatureThermalPalette.foregroundColor(
+                    level: snapshot.hottestThermalLevel,
+                    colorScheme: colorScheme,
+                    fallback: .secondary
+                )
+            )
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(localizer.string("dashboard.currentHottestTemperature"))
@@ -142,6 +149,14 @@ struct TemperatureDashboardView: View {
                                     numberSize: 20,
                                     numberWeight: .semibold,
                                     numberDesign: .rounded
+                                )
+                                .foregroundStyle(
+                                    TemperatureThermalPalette.foregroundColor(
+                                        level: row.primaryThermalLevel,
+                                        colorScheme: colorScheme,
+                                        isStale: row.isStale,
+                                        fallback: .primary
+                                    )
                                 )
                                 .lineLimit(1)
 
@@ -238,7 +253,9 @@ struct TemperatureDashboardView: View {
                 fallbackText: fallbackText,
                 unit: runtime.settings.temperatureUnit,
                 localizer: localizer,
-                fillsAvailableHeight: true
+                fillsAvailableHeight: true,
+                domain: descriptor.domain,
+                thermalLevel: snapshot.rows.first(where: { $0.domain == descriptor.domain })?.primaryThermalLevel
             )
         }
     }

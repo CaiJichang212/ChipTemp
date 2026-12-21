@@ -162,3 +162,8 @@
 "detail.relative.justNow" = "Just now";
 "detail.relative.minutesAgo" = "%dm ago";
 "detail.relative.hoursAgo" = "%dh ago";
+"popup.averageCompact" = "Avg %@";
+"detail.meta.interval" = "Interval";
+"detail.meta.intervalValue" = "%ds";
+"detail.meta.status" = "Status";
+"detail.meta.samples" = "Samples";

@@ -897,6 +897,11 @@ final class TemperaturePresentationTests: XCTestCase {
             "detail.relative.justNow",
             "detail.relative.minutesAgo",
             "detail.relative.hoursAgo",
+            "popup.averageCompact",
+            "detail.meta.interval",
+            "detail.meta.intervalValue",
+            "detail.meta.status",
+            "detail.meta.samples",
         ]
 
         for key in keys {
@@ -1254,7 +1259,7 @@ final class TemperaturePresentationTests: XCTestCase {
         XCTAssertEqual(peakTimeCard.secondaryText, "1 分钟前")
 
         let sourceCard = try XCTUnwrap(snapshot.card(.source))
-        XCTAssertEqual(sourceCard.iconName, "sensor.tag.radiowaves.forward")
+        XCTAssertEqual(sourceCard.iconName, "rectangle.connected.to.line.below")
         XCTAssertEqual(sourceCard.primaryFontSize, 18)
         XCTAssertEqual(sourceCard.badgeText, "只读")
         XCTAssertEqual(sourceCard.primaryText, "SMC")
@@ -1395,6 +1400,377 @@ final class TemperaturePresentationTests: XCTestCase {
             XCTAssertFalse(card.primaryText.contains("0°C"))
             XCTAssertFalse((card.secondaryText ?? "").contains("0°C"))
         }
+    }
+
+    func testTemperatureDomainIconsMatchHardwareSemantics() {
+        XCTAssertEqual(TemperatureDomainIcon.systemName(for: .cpu), "cpu")
+        XCTAssertEqual(TemperatureDomainIcon.systemName(for: .gpu), "memorychip")
+        XCTAssertEqual(TemperatureDomainIcon.systemName(for: .ssd), "internaldrive")
+        XCTAssertEqual(TemperatureDomainIcon.systemName(for: .battery), "battery.100")
+        XCTAssertEqual(TemperatureDomainIcon.systemName(for: .system), "laptopcomputer")
+        XCTAssertEqual(TemperatureDomainIcon.systemName(for: .sensor), "sensor.tag.radiowaves.forward")
+    }
+
+    func testTemperatureThermalLevelResolvesDomainSpecificThresholdsAndRoundingBoundaries() {
+        for domain in [TemperatureDomain.cpu, .gpu, .system, .sensor] {
+            XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 45.0, domain: domain), .normal)
+            XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 59.4, domain: domain), .normal)
+            XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 59.5, domain: domain), .warm)
+            XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 60.0, domain: domain), .warm)
+            XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 79.4, domain: domain), .warm)
+            XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 79.5, domain: domain), .hot)
+            XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 80.0, domain: domain), .hot)
+        }
+
+        XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 40.0, domain: .ssd), .normal)
+        XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 49.4, domain: .ssd), .normal)
+        XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 49.5, domain: .ssd), .warm)
+        XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 64.4, domain: .ssd), .warm)
+        XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 64.5, domain: .ssd), .hot)
+
+        XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 32.0, domain: .battery), .normal)
+        XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 35.4, domain: .battery), .normal)
+        XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 35.5, domain: .battery), .warm)
+        XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 41.4, domain: .battery), .warm)
+        XCTAssertEqual(TemperatureThermalLevel.resolve(celsius: 41.5, domain: .battery), .hot)
+    }
+
+    func testOverviewAndPopupSnapshotsExposeThermalLevels() throws {
+        let sessionID = UUID()
+        let timestamp = Date(timeIntervalSince1970: 1_700_050_000)
+        let cpuSample = try TemperatureSample.makeValid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.cpuHottest,
+            domain: .cpu,
+            deviceID: "cpu",
+            displayName: "CPU Hottest",
+            valueCelsius: 82.0,
+            source: .hidSensors
+        )
+        let batterySample = try TemperatureSample.makeValid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.battery,
+            domain: .battery,
+            deviceID: "battery",
+            displayName: "Battery",
+            valueCelsius: 38.0,
+            source: .batteryIORegistry
+        )
+        let ssdSample = try TemperatureSample.makeValid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.ssdInternal,
+            domain: .ssd,
+            deviceID: "ssd",
+            displayName: "Internal SSD",
+            valueCelsius: 40.0,
+            source: .nvmeSMART
+        )
+        let gpuFailed = try TemperatureSample.makeInvalid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.gpuHottest,
+            domain: .gpu,
+            deviceID: "gpu",
+            displayName: "GPU Hottest",
+            quality: .readFailed,
+            source: .smc,
+            errorCode: "readFailed"
+        )
+        let systemStale = try TemperatureSample.makeInvalid(
+            sessionID: sessionID,
+            timestamp: timestamp,
+            metricName: TemperatureMetricName.systemHottest,
+            domain: .system,
+            deviceID: "system",
+            displayName: "System Hottest",
+            quality: .stale,
+            source: .smc,
+            errorCode: "stale"
+        )
+
+        let state = LiveTemperatureState(
+            sessionID: sessionID,
+            updatedAt: timestamp,
+            samplesByMetricName: [
+                TemperatureMetricName.cpuHottest: cpuSample,
+                TemperatureMetricName.battery: batterySample,
+                TemperatureMetricName.ssdInternal: ssdSample,
+                TemperatureMetricName.gpuHottest: gpuFailed,
+                TemperatureMetricName.systemHottest: systemStale,
+            ],
+            capabilitiesByDomain: [
+                .cpu: capability(sessionID: sessionID, domain: .cpu, source: .hidSensors, supported: true, readable: true, reasonCode: "ok", timestamp: timestamp),
+                .battery: capability(sessionID: sessionID, domain: .battery, source: .batteryIORegistry, supported: true, readable: true, reasonCode: "ok", timestamp: timestamp),
+                .ssd: capability(sessionID: sessionID, domain: .ssd, source: .nvmeSMART, supported: true, readable: true, reasonCode: "ok", timestamp: timestamp),
+                .gpu: capability(sessionID: sessionID, domain: .gpu, source: .smc, supported: true, readable: false, reasonCode: "readFailed", timestamp: timestamp),
+                .system: capability(sessionID: sessionID, domain: .system, source: .smc, supported: true, readable: true, reasonCode: "ok", timestamp: timestamp),
+            ],
+            hottestValidSample: cpuSample
+        )
+
+        let snapshot = TemperatureOverviewSnapshot(liveState: state, settings: .default, localizer: .chinese)
+
+        XCTAssertEqual(snapshot.hottestThermalLevel, .hot)
+
+        let cpuRow = try XCTUnwrap(snapshot.rows.first(where: { $0.domain == .cpu }))
+        XCTAssertEqual(cpuRow.primaryThermalLevel, .hot)
+        XCTAssertEqual(MenuBarPopupRowModel(row: cpuRow).thermalLevel, .hot)
+
+        let batteryRow = try XCTUnwrap(snapshot.rows.first(where: { $0.domain == .battery }))
+        XCTAssertEqual(batteryRow.primaryThermalLevel, .warm)
+        XCTAssertEqual(MenuBarPopupRowModel(row: batteryRow).thermalLevel, .warm)
+
+        let ssdRow = try XCTUnwrap(snapshot.rows.first(where: { $0.domain == .ssd }))
+        XCTAssertEqual(ssdRow.primaryThermalLevel, .normal)
+        XCTAssertEqual(MenuBarPopupRowModel(row: ssdRow).thermalLevel, .normal)
+
+        let gpuRow = try XCTUnwrap(snapshot.rows.first(where: { $0.domain == .gpu }))
+        XCTAssertNil(gpuRow.primaryThermalLevel)
+        XCTAssertNil(MenuBarPopupRowModel(row: gpuRow).thermalLevel)
+
+        let systemRow = try XCTUnwrap(snapshot.rows.first(where: { $0.domain == .system }))
+        XCTAssertNil(systemRow.primaryThermalLevel)
+        XCTAssertNil(MenuBarPopupRowModel(row: systemRow).thermalLevel)
+    }
+
+    func testDetailSnapshotBuildsFourUniformMetaItemsWithIconsAndFallback() throws {
+        let sessionID = UUID()
+        let base = Date(timeIntervalSince1970: 1_700_060_000)
+
+        // 场景 1：正常且有 rawKey、有有效样本，间隔 5 秒
+        let validSample = try TemperatureSample.makeValid(
+            sessionID: sessionID,
+            timestamp: base,
+            metricName: TemperatureMetricName.cpuHottest,
+            domain: .cpu,
+            deviceID: "cpu",
+            displayName: "CPU",
+            valueCelsius: 54.0,
+            source: .smc,
+            rawKey: "Tp0b"
+        )
+        let validSeries = TemperatureSeries(
+            metricName: TemperatureMetricName.cpuHottest,
+            domain: .cpu,
+            samples: [validSample],
+            gaps: [],
+            statistics: TemperatureSeriesStatistics.compute(samples: [validSample])
+        )
+        let healthySnapshot = TemperatureDetailSnapshot(
+            descriptor: TemperatureMetricCatalog.requiredMetric(for: .cpu),
+            selectedMetricName: TemperatureMetricName.cpuHottest,
+            series: validSeries,
+            currentSample: validSample,
+            currentCapability: capability(
+                sessionID: sessionID,
+                domain: .cpu,
+                source: .smc,
+                supported: true,
+                readable: true,
+                reasonCode: "ok",
+                timestamp: base
+            ),
+            lastValidSample: validSample,
+            fallbackText: "等待中",
+            settings: .default,
+            localizer: .chinese,
+            selectedRange: .fifteenMinutes,
+            referenceNow: base,
+            realtimeIntervalSeconds: 5
+        )
+
+        XCTAssertEqual(
+            healthySnapshot.metaItems.map(\.kind),
+            [.samplingInterval, .status, .samplesInRange, .rawKey]
+        )
+
+        let intervalItem = try XCTUnwrap(healthySnapshot.metaItem(.samplingInterval))
+        XCTAssertEqual(intervalItem.iconName, "timer")
+        XCTAssertEqual(intervalItem.valueText, "5 秒")
+
+        let healthyStatusItem = try XCTUnwrap(healthySnapshot.metaItem(.status))
+        XCTAssertEqual(healthyStatusItem.iconName, "checkmark.circle.fill")
+        XCTAssertEqual(healthyStatusItem.tone, .healthy)
+
+        let samplesItem = try XCTUnwrap(healthySnapshot.metaItem(.samplesInRange))
+        XCTAssertEqual(samplesItem.iconName, "waveform.path.ecg")
+        XCTAssertEqual(samplesItem.tone, .indigo)
+        XCTAssertFalse(samplesItem.isPlaceholder)
+
+        let rawKeyItem = try XCTUnwrap(healthySnapshot.metaItem(.rawKey))
+        XCTAssertEqual(rawKeyItem.iconName, "tag")
+        XCTAssertEqual(rawKeyItem.valueText, "Tp0b")
+        XCTAssertTrue(rawKeyItem.isMonospacedCode)
+        XCTAssertFalse(rawKeyItem.isPlaceholder)
+        XCTAssertEqual(rawKeyItem.tone, .copper)
+
+        // 场景 2：unsupported 且无 rawKey、无样本，间隔 30 秒
+        let unsupportedSample = try TemperatureSample.makeInvalid(
+            sessionID: sessionID,
+            timestamp: base,
+            metricName: TemperatureMetricName.ssdInternal,
+            domain: .ssd,
+            deviceID: "ssd",
+            displayName: "Internal SSD",
+            quality: .unsupported,
+            source: .nvmeSMART,
+            errorCode: "unsupported"
+        )
+        let unsupportedSnapshot = TemperatureDetailSnapshot(
+            descriptor: TemperatureMetricCatalog.requiredMetric(for: .ssd),
+            selectedMetricName: TemperatureMetricName.ssdInternal,
+            series: nil,
+            currentSample: unsupportedSample,
+            currentCapability: capability(
+                sessionID: sessionID,
+                domain: .ssd,
+                source: .nvmeSMART,
+                supported: false,
+                readable: false,
+                reasonCode: "unsupported",
+                timestamp: base
+            ),
+            lastValidSample: nil,
+            fallbackText: "不支持",
+            settings: .default,
+            localizer: .chinese,
+            selectedRange: .oneHour,
+            referenceNow: base,
+            realtimeIntervalSeconds: 30
+        )
+
+        XCTAssertEqual(
+            unsupportedSnapshot.metaItems.map(\.kind),
+            [.samplingInterval, .status, .samplesInRange, .rawKey]
+        )
+        XCTAssertEqual(unsupportedSnapshot.metaItem(.samplingInterval)?.valueText, "30 秒")
+
+        let unsupportedStatusItem = try XCTUnwrap(unsupportedSnapshot.metaItem(.status))
+        XCTAssertEqual(unsupportedStatusItem.iconName, "minus.circle.fill")
+        XCTAssertEqual(unsupportedStatusItem.tone, .neutral)
+
+        let missingRawKeyItem = try XCTUnwrap(unsupportedSnapshot.metaItem(.rawKey))
+        XCTAssertEqual(missingRawKeyItem.valueText, "—")
+        XCTAssertFalse(missingRawKeyItem.isMonospacedCode)
+        XCTAssertTrue(missingRawKeyItem.isPlaceholder)
+        XCTAssertEqual(missingRawKeyItem.tone, .neutral)
+
+        // 场景 3：stale 状态
+        let staleCurrent = try TemperatureSample.makeInvalid(
+            sessionID: sessionID,
+            timestamp: base.addingTimeInterval(30),
+            metricName: TemperatureMetricName.cpuHottest,
+            domain: .cpu,
+            deviceID: "cpu",
+            displayName: "CPU",
+            quality: .stale,
+            source: .smc,
+            errorCode: "stale"
+        )
+        let staleSnapshot = TemperatureDetailSnapshot(
+            descriptor: TemperatureMetricCatalog.requiredMetric(for: .cpu),
+            selectedMetricName: TemperatureMetricName.cpuHottest,
+            series: validSeries,
+            currentSample: staleCurrent,
+            currentCapability: capability(
+                sessionID: sessionID,
+                domain: .cpu,
+                source: .smc,
+                supported: true,
+                readable: true,
+                reasonCode: "ok",
+                timestamp: staleCurrent.timestamp
+            ),
+            lastValidSample: validSample,
+            fallbackText: "等待中",
+            settings: .default,
+            localizer: .chinese,
+            selectedRange: .fifteenMinutes,
+            referenceNow: staleCurrent.timestamp,
+            realtimeIntervalSeconds: 5
+        )
+
+        let staleStatusItem = try XCTUnwrap(staleSnapshot.metaItem(.status))
+        XCTAssertEqual(staleStatusItem.iconName, "clock.badge.exclamationmark")
+        XCTAssertEqual(staleStatusItem.tone, .warning)
+    }
+
+    func testDetailSnapshotStatCardsAssignThermalLevelsOnlyToTemperatureCards() throws {
+        let sessionID = UUID()
+        let base = Date(timeIntervalSince1970: 1_700_070_000)
+        let samples = [
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base,
+                metricName: TemperatureMetricName.cpuHottest,
+                domain: .cpu,
+                deviceID: "cpu",
+                displayName: "CPU",
+                valueCelsius: 45.0,
+                source: .hidSensors
+            ),
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base.addingTimeInterval(15),
+                metricName: TemperatureMetricName.cpuHottest,
+                domain: .cpu,
+                deviceID: "cpu",
+                displayName: "CPU",
+                valueCelsius: 82.0,
+                source: .hidSensors
+            ),
+            try TemperatureSample.makeValid(
+                sessionID: sessionID,
+                timestamp: base.addingTimeInterval(30),
+                metricName: TemperatureMetricName.cpuHottest,
+                domain: .cpu,
+                deviceID: "cpu",
+                displayName: "CPU",
+                valueCelsius: 62.0,
+                source: .hidSensors
+            ),
+        ]
+        let latest = try XCTUnwrap(samples.last)
+        let series = TemperatureSeries(
+            metricName: TemperatureMetricName.cpuHottest,
+            domain: .cpu,
+            samples: samples,
+            gaps: [],
+            statistics: TemperatureSeriesStatistics.compute(samples: samples)
+        )
+
+        let snapshot = TemperatureDetailSnapshot(
+            descriptor: TemperatureMetricCatalog.requiredMetric(for: .cpu),
+            selectedMetricName: TemperatureMetricName.cpuHottest,
+            series: series,
+            currentSample: latest,
+            currentCapability: capability(
+                sessionID: sessionID,
+                domain: .cpu,
+                source: .hidSensors,
+                supported: true,
+                readable: true,
+                reasonCode: "ok",
+                timestamp: latest.timestamp
+            ),
+            lastValidSample: latest,
+            fallbackText: "等待中",
+            settings: .default,
+            localizer: .chinese,
+            selectedRange: .fifteenMinutes,
+            referenceNow: latest.timestamp
+        )
+
+        XCTAssertEqual(try XCTUnwrap(snapshot.card(.current)).thermalLevel, .warm)
+        XCTAssertEqual(try XCTUnwrap(snapshot.card(.maximum)).thermalLevel, .hot)
+        XCTAssertEqual(try XCTUnwrap(snapshot.card(.minimum)).thermalLevel, .normal)
+        XCTAssertEqual(try XCTUnwrap(snapshot.card(.average)).thermalLevel, .warm)
+        XCTAssertNil(try XCTUnwrap(snapshot.card(.peakTime)).thermalLevel)
+        XCTAssertNil(try XCTUnwrap(snapshot.card(.source)).thermalLevel)
+        XCTAssertEqual(snapshot.chartThermalLevel, .warm)
     }
 }
 

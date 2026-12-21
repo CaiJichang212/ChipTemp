@@ -14,6 +14,8 @@ struct TemperatureTrendView: View {
     var chartHeight: CGFloat = 200
     var fillsAvailableHeight: Bool = false
     var xDomain: ClosedRange<Date>? = nil
+    var domain: TemperatureDomain? = nil
+    var thermalLevel: TemperatureThermalLevel? = nil
 
     @State private var highlightedSample: TemperatureSample?
 
@@ -29,12 +31,24 @@ struct TemperatureTrendView: View {
                     let timeText = Self.timeFormatter(locale: localizer.locale).string(from: highlightedSample.timestamp)
                     if let valueCelsius = highlightedSample.valueCelsius {
                         let valueText = TemperatureFormatter.text(celsius: valueCelsius, unit: unit)
-                        TemperatureStyledText(
-                            text: "\(timeText) · \(valueText)",
-                            numberSize: 12,
-                            numberWeight: .medium
+                        let hoverLevel = TemperatureThermalLevel.resolve(
+                            celsius: valueCelsius,
+                            domain: domain ?? series?.domain ?? .cpu
                         )
-                        .foregroundStyle(.secondary)
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("\(timeText) ·")
+                                .font(.system(size: 12, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                            TemperatureStyledText(
+                                text: valueText,
+                                numberSize: 12,
+                                numberWeight: .semibold
+                            )
+                            .foregroundStyle(
+                                TemperatureThermalPalette.color(for: hoverLevel, colorScheme: colorScheme)
+                            )
+                        }
                     } else {
                         Text(timeText)
                             .font(.caption.weight(.medium))
@@ -88,16 +102,36 @@ struct TemperatureTrendView: View {
             celsiusValues: validSamples(series).compactMap(\.valueCelsius),
             unit: unit
         )
+        let lineColor = resolvedLineColor(for: series)
         return Chart {
             ForEach(TemperatureTrendSegments.renderSegments(for: series)) { segment in
                 ForEach(segment.samples) { sample in
                     if let valueCelsius = sample.valueCelsius {
+                        AreaMark(
+                            x: .value("Time", sample.timestamp),
+                            yStart: .value("Baseline", yDomain.lowerBound),
+                            yEnd: .value("Temperature", chartValue(valueCelsius)),
+                            series: .value("Segment", segment.id)
+                        )
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [
+                                    lineColor.opacity(colorScheme == .dark ? 0.22 : 0.14),
+                                    lineColor.opacity(0.0),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+
                         LineMark(
                             x: .value("Time", sample.timestamp),
                             y: .value("Temperature", chartValue(valueCelsius)),
                             series: .value("Segment", segment.id)
                         )
-                        .foregroundStyle(Color.accentColor)
+                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        .foregroundStyle(lineColor)
                         .interpolationMethod(.catmullRom)
                     }
                 }
@@ -105,14 +139,28 @@ struct TemperatureTrendView: View {
 
             if let highlightedSample,
                let valueCelsius = highlightedSample.valueCelsius {
+                let pointLevel = TemperatureThermalLevel.resolve(
+                    celsius: valueCelsius,
+                    domain: domain ?? series.domain
+                )
+                let pointColor = TemperatureThermalPalette.color(
+                    for: pointLevel,
+                    colorScheme: colorScheme
+                )
                 RuleMark(x: .value("Selected Time", highlightedSample.timestamp))
                     .foregroundStyle(Color.primary.opacity(colorScheme == .dark ? 0.28 : 0.22))
                 PointMark(
                     x: .value("Selected Time", highlightedSample.timestamp),
                     y: .value("Selected Temperature", chartValue(valueCelsius))
                 )
-                .foregroundStyle(Color.accentColor)
-                .symbolSize(60)
+                .foregroundStyle(colorScheme == .dark ? Color.black.opacity(0.85) : Color.white.opacity(0.95))
+                .symbolSize(76)
+                PointMark(
+                    x: .value("Selected Time", highlightedSample.timestamp),
+                    y: .value("Selected Temperature", chartValue(valueCelsius))
+                )
+                .foregroundStyle(pointColor)
+                .symbolSize(44)
             }
         }
         .chartLegend(.hidden)
@@ -162,6 +210,20 @@ struct TemperatureTrendView: View {
                     }
             }
         }
+    }
+
+    private func resolvedLineColor(for series: TemperatureSeries) -> Color {
+        if let thermalLevel {
+            return TemperatureThermalPalette.color(for: thermalLevel, colorScheme: colorScheme)
+        }
+        if let latestCelsius = validSamples(series).last?.valueCelsius {
+            let level = TemperatureThermalLevel.resolve(
+                celsius: latestCelsius,
+                domain: domain ?? series.domain
+            )
+            return TemperatureThermalPalette.color(for: level, colorScheme: colorScheme)
+        }
+        return Color.accentColor
     }
 
     private func validSamples(_ series: TemperatureSeries) -> [TemperatureSample] {

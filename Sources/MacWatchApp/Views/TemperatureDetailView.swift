@@ -2,7 +2,6 @@ import MacWatchCore
 import SwiftUI
 
 struct TemperatureDetailView: View {
-    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var runtime: MacWatchRuntime
 
     let descriptor: TemperatureMetricDescriptor
@@ -42,7 +41,8 @@ struct TemperatureDetailView: View {
             settings: runtime.settings,
             localizer: localizer,
             selectedRange: selectedRange,
-            referenceNow: referenceNow
+            referenceNow: referenceNow,
+            realtimeIntervalSeconds: Int(runtime.effectiveRealtimeInterval(for: descriptor.domain))
         )
         let chartXDomain = TemperatureTrendAxisDomain.xDomain(
             range: selectedRange,
@@ -99,8 +99,7 @@ struct TemperatureDetailView: View {
             statGrid(snapshot: snapshot)
                 .fixedSize(horizontal: false, vertical: true)
 
-            metaBar(snapshot: snapshot, localizer: localizer)
-                .fixedSize(horizontal: false, vertical: true)
+            DetailMetaBarView(items: snapshot.metaItems)
 
             TemperatureTrendView(
                 title: localizer.string("detail.trendTitle", snapshot.title),
@@ -109,7 +108,9 @@ struct TemperatureDetailView: View {
                 unit: runtime.settings.temperatureUnit,
                 localizer: localizer,
                 fillsAvailableHeight: true,
-                xDomain: chartXDomain
+                xDomain: chartXDomain,
+                domain: descriptor.domain,
+                thermalLevel: snapshot.chartThermalLevel
             )
         }
         .padding(18)
@@ -151,53 +152,6 @@ struct TemperatureDetailView: View {
             }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private func metaBar(snapshot: TemperatureDetailSnapshot, localizer: AppLocalizer) -> some View {
-        HStack(spacing: 10) {
-            Label(
-                localizer.string("detail.intervalShort", Int(runtime.effectiveRealtimeInterval(for: descriptor.domain))),
-                systemImage: "timer"
-            )
-            .lineLimit(1)
-
-            Text("·")
-
-            Text(localizer.string("detail.state", snapshot.statusText))
-                .lineLimit(1)
-
-            Text("·")
-
-            Text(localizer.string("detail.samplesInRange", snapshot.sampleSummaryText))
-                .lineLimit(1)
-
-            if let rawKeyText = snapshot.rawKeyText {
-                Text("·")
-
-                HStack(spacing: 5) {
-                    Text(localizer.string("detail.rawKeyLabel"))
-                        .lineLimit(1)
-
-                    Text(rawKeyText)
-                        .font(.system(size: 12, design: .monospaced))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(TemperatureSurfaceTokens.subtlePillFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        .help(rawKeyText)
-                }
-            }
-
-            Spacer(minLength: 0)
-        }
-        .font(.system(size: 13))
-        .foregroundStyle(.secondary)
-        .monospacedDigit()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .temperatureCardSurface(cornerRadius: 9, style: .prominentBanner)
     }
 
     private func rangeLabel(_ range: TemperatureHistoryRange, localizer: AppLocalizer) -> String {
@@ -261,6 +215,14 @@ private struct DetailStatCardView: View {
                     numberWeight: .semibold,
                     numberDesign: .rounded
                 )
+                .foregroundStyle(
+                    TemperatureThermalPalette.foregroundColor(
+                        level: card.thermalLevel,
+                        colorScheme: colorScheme,
+                        isStale: card.isStaleValue,
+                        fallback: card.primaryText.hasPrefix("--") ? .secondary : .primary
+                    )
+                )
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
 
@@ -287,6 +249,145 @@ private struct DetailStatCardView: View {
     }
 }
 
+private struct DetailMetaBarView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let items: [TemperatureDetailMetaItem]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 {
+                    Rectangle()
+                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.08))
+                        .frame(width: 1)
+                        .padding(.vertical, 8)
+                }
+
+                metaCell(for: item)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .temperatureCardSurface(cornerRadius: 10, style: .prominentBanner)
+    }
+
+    private func metaCell(for item: TemperatureDetailMetaItem) -> some View {
+        let accent = accentColor(for: item.tone)
+
+        return HStack(alignment: .center, spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(accent.opacity(colorScheme == .dark ? 0.16 : 0.12))
+                    .frame(width: 26, height: 26)
+
+                Image(systemName: item.iconName)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(accent)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.label)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                if item.isMonospacedCode {
+                    Text(item.valueText)
+                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            TemperatureSurfaceTokens.subtlePillFill(for: colorScheme),
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
+                        .help(item.valueText)
+                } else if item.kind == .status {
+                    Text(item.valueText)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(statusTextColor(for: item.tone))
+                        .lineLimit(1)
+                } else {
+                    Text(item.valueText)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(item.isPlaceholder ? HierarchicalShapeStyle.tertiary : .primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+    }
+
+    private func accentColor(for tone: TemperatureDetailMetaItem.Tone) -> Color {
+        switch tone {
+        case .info:
+            return colorScheme == .dark
+                ? Color(red: 0.30, green: 0.72, blue: 0.98)
+                : Color(red: 0.05, green: 0.48, blue: 0.80)
+        case .healthy:
+            return TemperatureThermalPalette.color(for: .normal, colorScheme: colorScheme)
+        case .warning:
+            return TemperatureThermalPalette.color(for: .warm, colorScheme: colorScheme)
+        case .indigo:
+            return colorScheme == .dark
+                ? Color(red: 0.56, green: 0.58, blue: 1.00)
+                : Color(red: 0.36, green: 0.34, blue: 0.82)
+        case .copper:
+            return colorScheme == .dark
+                ? Color(red: 1.00, green: 0.48, blue: 0.25)
+                : Color(red: 0.88, green: 0.36, blue: 0.16)
+        case .neutral:
+            return .secondary
+        }
+    }
+
+    private func statusTextColor(for tone: TemperatureDetailMetaItem.Tone) -> Color {
+        switch tone {
+        case .healthy:
+            return TemperatureThermalPalette.color(for: .normal, colorScheme: colorScheme)
+        case .warning:
+            return TemperatureThermalPalette.color(for: .warm, colorScheme: colorScheme)
+        case .info, .indigo, .copper, .neutral:
+            return .secondary
+        }
+    }
+}
+
+struct TemperatureDetailMetaItem: Identifiable, Equatable {
+    enum Kind: String, CaseIterable, Equatable {
+        case samplingInterval
+        case status
+        case samplesInRange
+        case rawKey
+    }
+
+    enum Tone: Equatable {
+        case info
+        case healthy
+        case warning
+        case indigo
+        case copper
+        case neutral
+    }
+
+    let kind: Kind
+    let iconName: String
+    let label: String
+    let valueText: String
+    let isMonospacedCode: Bool
+    let isPlaceholder: Bool
+    let tone: Tone
+
+    var id: Kind { kind }
+}
+
 struct TemperatureDetailStatCard: Identifiable, Equatable {
     enum Kind: String, CaseIterable, Equatable {
         case current
@@ -304,8 +405,32 @@ struct TemperatureDetailStatCard: Identifiable, Equatable {
     let primaryText: String
     let primaryFontSize: CGFloat
     let secondaryText: String?
+    let thermalLevel: TemperatureThermalLevel?
+    let isStaleValue: Bool
 
     var id: Kind { kind }
+
+    init(
+        kind: Kind,
+        iconName: String,
+        title: String,
+        badgeText: String?,
+        primaryText: String,
+        primaryFontSize: CGFloat,
+        secondaryText: String?,
+        thermalLevel: TemperatureThermalLevel? = nil,
+        isStaleValue: Bool = false
+    ) {
+        self.kind = kind
+        self.iconName = iconName
+        self.title = title
+        self.badgeText = badgeText
+        self.primaryText = primaryText
+        self.primaryFontSize = primaryFontSize
+        self.secondaryText = secondaryText
+        self.thermalLevel = thermalLevel
+        self.isStaleValue = isStaleValue
+    }
 }
 
 struct TemperatureDetailSnapshot: Equatable {
@@ -321,10 +446,17 @@ struct TemperatureDetailSnapshot: Equatable {
     let sourceText: String
     let rawKeyText: String?
     let trendFallbackText: String
+    let currentThermalLevel: TemperatureThermalLevel?
+    let chartThermalLevel: TemperatureThermalLevel?
     let statCards: [TemperatureDetailStatCard]
+    let metaItems: [TemperatureDetailMetaItem]
 
     func card(_ kind: TemperatureDetailStatCard.Kind) -> TemperatureDetailStatCard? {
         statCards.first(where: { $0.kind == kind })
+    }
+
+    func metaItem(_ kind: TemperatureDetailMetaItem.Kind) -> TemperatureDetailMetaItem? {
+        metaItems.first(where: { $0.kind == kind })
     }
 
     init(
@@ -338,7 +470,8 @@ struct TemperatureDetailSnapshot: Equatable {
         settings: AppSettings,
         localizer: AppLocalizer = .english,
         selectedRange: TemperatureHistoryRange = .oneHour,
-        referenceNow: Date? = nil
+        referenceNow: Date? = nil,
+        realtimeIntervalSeconds: Int = 5
     ) {
         let canonicalDescriptor = TemperatureMetricCatalog.overviewMetrics.first(where: { $0.domain == descriptor.domain }) ?? descriptor
         let resolvedMetricName = canonicalDescriptor.resolvedDetailMetricName(selectedMetricName ?? descriptor.metricName)
@@ -363,8 +496,10 @@ struct TemperatureDetailSnapshot: Equatable {
         let resolvedIsHealthy = currentSample?.quality == .valid
         isHealthy = resolvedIsHealthy
         sourceText = TemperatureFormatter.sourceText(sample: currentSample, capability: currentCapability)
-        rawKeyText = TemperatureFormatter.rawKeyText(sample: currentSample, capability: currentCapability)
+        let resolvedRawKeyText = TemperatureFormatter.rawKeyText(sample: currentSample, capability: currentCapability)
+        rawKeyText = resolvedRawKeyText
 
+        let resolvedSampleSummaryText: String
         let resolvedMaximumText: String
         let resolvedMinimumText: String
         let resolvedAverageText: String
@@ -372,7 +507,7 @@ struct TemperatureDetailSnapshot: Equatable {
 
         if let series {
             let validSampleCount = series.statistics.validSampleCount
-            sampleSummaryText = Self.sampleSummaryText(
+            resolvedSampleSummaryText = Self.sampleSummaryText(
                 validSampleCount: validSampleCount,
                 localizer: localizer
             )
@@ -382,7 +517,7 @@ struct TemperatureDetailSnapshot: Equatable {
             resolvedPeakTimeText = TemperatureTimestampFormatter.shortTimeText(series.statistics.peakAt, locale: localizer.locale)
             trendFallbackText = validSampleCount == 0 ? localizer.string("detail.noSamplesInSelectedRange") : fallbackText
         } else {
-            sampleSummaryText = fallbackText
+            resolvedSampleSummaryText = fallbackText
             resolvedMaximumText = "--"
             resolvedMinimumText = "--"
             resolvedAverageText = "--"
@@ -390,6 +525,7 @@ struct TemperatureDetailSnapshot: Equatable {
             trendFallbackText = fallbackText
         }
 
+        sampleSummaryText = resolvedSampleSummaryText
         maximumText = resolvedMaximumText
         minimumText = resolvedMinimumText
         averageText = resolvedAverageText
@@ -404,6 +540,14 @@ struct TemperatureDetailSnapshot: Equatable {
             effectiveCurrentSample = nil
         }
         let effectiveCurrentCelsius = effectiveCurrentSample?.valueCelsius
+        let resolvedCurrentThermalLevel = effectiveCurrentCelsius.map {
+            TemperatureThermalLevel.resolve(celsius: $0, domain: canonicalDescriptor.domain)
+        }
+        currentThermalLevel = resolvedCurrentThermalLevel
+        chartThermalLevel = resolvedCurrentThermalLevel
+            ?? series?.samples.last(where: { $0.quality == .valid && $0.valueCelsius != nil })?.valueCelsius.map {
+                TemperatureThermalLevel.resolve(celsius: $0, domain: canonicalDescriptor.domain)
+            }
         let resolvedReferenceNow = referenceNow ?? [currentSample?.timestamp, series?.samples.last?.timestamp].compactMap { $0 }.max()
 
         let currentSecondaryText: String? = effectiveCurrentSample.map { sample in
@@ -520,7 +664,9 @@ struct TemperatureDetailSnapshot: Equatable {
                 badgeText: resolvedIsHealthy ? localizer.string("detail.badge.live") : resolvedStatusText,
                 primaryText: resolvedCurrentValueText,
                 primaryFontSize: 19,
-                secondaryText: currentSecondaryText
+                secondaryText: currentSecondaryText,
+                thermalLevel: resolvedCurrentThermalLevel,
+                isStaleValue: currentSample?.quality == .stale
             ),
             TemperatureDetailStatCard(
                 kind: .maximum,
@@ -529,7 +675,10 @@ struct TemperatureDetailSnapshot: Equatable {
                 badgeText: maxBadgeText,
                 primaryText: resolvedMaximumText,
                 primaryFontSize: 19,
-                secondaryText: maxSecondaryText
+                secondaryText: maxSecondaryText,
+                thermalLevel: series?.statistics.maximumCelsius.map {
+                    TemperatureThermalLevel.resolve(celsius: $0, domain: canonicalDescriptor.domain)
+                }
             ),
             TemperatureDetailStatCard(
                 kind: .minimum,
@@ -538,7 +687,10 @@ struct TemperatureDetailSnapshot: Equatable {
                 badgeText: minBadgeText,
                 primaryText: resolvedMinimumText,
                 primaryFontSize: 19,
-                secondaryText: minSecondaryText
+                secondaryText: minSecondaryText,
+                thermalLevel: series?.statistics.minimumCelsius.map {
+                    TemperatureThermalLevel.resolve(celsius: $0, domain: canonicalDescriptor.domain)
+                }
             ),
             TemperatureDetailStatCard(
                 kind: .average,
@@ -547,7 +699,10 @@ struct TemperatureDetailSnapshot: Equatable {
                 badgeText: localizer.shortRangeLabel(selectedRange),
                 primaryText: resolvedAverageText,
                 primaryFontSize: 19,
-                secondaryText: avgSecondaryText
+                secondaryText: avgSecondaryText,
+                thermalLevel: series?.statistics.averageCelsius.map {
+                    TemperatureThermalLevel.resolve(celsius: $0, domain: canonicalDescriptor.domain)
+                }
             ),
             TemperatureDetailStatCard(
                 kind: .peakTime,
@@ -556,16 +711,83 @@ struct TemperatureDetailSnapshot: Equatable {
                 badgeText: peakBadgeText,
                 primaryText: resolvedPeakTimeText,
                 primaryFontSize: 19,
-                secondaryText: peakSecondaryText
+                secondaryText: peakSecondaryText,
+                thermalLevel: nil,
+                isStaleValue: false
             ),
             TemperatureDetailStatCard(
                 kind: .source,
-                iconName: "sensor.tag.radiowaves.forward",
+                iconName: "rectangle.connected.to.line.below",
                 title: localizer.string("detail.source"),
                 badgeText: sourceBadgeText,
                 primaryText: TemperatureFormatter.shortSourceText(sample: currentSample, capability: currentCapability),
                 primaryFontSize: 18,
-                secondaryText: TemperatureFormatter.detailedSourceText(sample: currentSample, capability: currentCapability)
+                secondaryText: TemperatureFormatter.detailedSourceText(sample: currentSample, capability: currentCapability),
+                thermalLevel: nil,
+                isStaleValue: false
+            ),
+        ]
+
+        let statusIconName: String
+        let statusTone: TemperatureDetailMetaItem.Tone
+        if currentSample?.quality == .valid {
+            statusIconName = "checkmark.circle.fill"
+            statusTone = .healthy
+        } else if currentSample?.quality == .stale {
+            statusIconName = "clock.badge.exclamationmark"
+            statusTone = .warning
+        } else if currentSample?.quality == .readFailed
+            || (currentSample == nil && currentCapability?.supported == true && currentCapability?.readable == false)
+        {
+            statusIconName = "exclamationmark.triangle.fill"
+            statusTone = .warning
+        } else if currentSample?.quality == .unsupported
+            || (currentSample == nil && currentCapability?.supported == false)
+        {
+            statusIconName = "minus.circle.fill"
+            statusTone = .neutral
+        } else {
+            statusIconName = "ellipsis.circle"
+            statusTone = .neutral
+        }
+
+        let validCount = series?.statistics.validSampleCount ?? 0
+        metaItems = [
+            TemperatureDetailMetaItem(
+                kind: .samplingInterval,
+                iconName: "timer",
+                label: localizer.string("detail.meta.interval"),
+                valueText: localizer.string("detail.meta.intervalValue", realtimeIntervalSeconds),
+                isMonospacedCode: false,
+                isPlaceholder: false,
+                tone: .info
+            ),
+            TemperatureDetailMetaItem(
+                kind: .status,
+                iconName: statusIconName,
+                label: localizer.string("detail.meta.status"),
+                valueText: resolvedStatusText,
+                isMonospacedCode: false,
+                isPlaceholder: false,
+                tone: statusTone
+            ),
+            TemperatureDetailMetaItem(
+                kind: .samplesInRange,
+                iconName: "waveform.path.ecg",
+                label: localizer.string("detail.meta.samples"),
+                valueText: resolvedSampleSummaryText,
+                isMonospacedCode: false,
+                isPlaceholder: validCount == 0,
+                tone: validCount > 0 ? .indigo : .neutral
+            ),
+            TemperatureDetailMetaItem(
+                kind: .rawKey,
+                iconName: "tag",
+                label: localizer.string("detail.rawKeyLabel"),
+                valueText: resolvedRawKeyText ?? "—",
+                isMonospacedCode: resolvedRawKeyText != nil,
+                isPlaceholder: resolvedRawKeyText == nil,
+                tone: resolvedRawKeyText != nil ? .copper : .neutral
             ),
         ]
     }

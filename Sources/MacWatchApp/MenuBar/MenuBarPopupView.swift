@@ -9,6 +9,7 @@ struct MenuBarPopupRowModel: Identifiable, Equatable {
     let statusText: String?
     let reasonText: String?
     let isStale: Bool
+    let thermalLevel: TemperatureThermalLevel?
 
     init(row: TemperatureOverviewSnapshot.Row) {
         id = row.domain
@@ -18,6 +19,7 @@ struct MenuBarPopupRowModel: Identifiable, Equatable {
         statusText = row.abnormalStatusText
         reasonText = row.reasonText
         isStale = row.isStale
+        thermalLevel = row.primaryThermalLevel
     }
 }
 
@@ -40,6 +42,8 @@ struct MenuBarPopupView: View {
         )
         let rows = snapshot.rows.map(MenuBarPopupRowModel.init)
         let updatedAtText = TemperatureTimestampFormatter.shortTimeText(snapshot.updatedAt, locale: localizer.locale)
+        let isChinese = localizer.locale.identifier.lowercased().hasPrefix("zh")
+        let popupWidth: CGFloat = isChinese ? 224 : 246
 
         VStack(alignment: .leading, spacing: 8) {
             headerSection(snapshot: snapshot, updatedAtText: updatedAtText, localizer: localizer)
@@ -65,7 +69,7 @@ struct MenuBarPopupView: View {
             footerSection(localizer: localizer)
         }
         .padding(10)
-        .frame(width: 264)
+        .frame(width: popupWidth)
         .onAppear {
             AcceptanceCoordinator.shared.recordViewAppeared(.popup)
         }
@@ -80,9 +84,16 @@ struct MenuBarPopupView: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 TemperatureStyledText(
                     text: snapshot.hottestValueText,
-                    numberSize: 26,
+                    numberSize: 25,
                     numberWeight: .bold,
                     numberDesign: .rounded
+                )
+                .foregroundStyle(
+                    TemperatureThermalPalette.foregroundColor(
+                        level: snapshot.hottestThermalLevel,
+                        colorScheme: colorScheme,
+                        fallback: .secondary
+                    )
                 )
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
@@ -109,7 +120,7 @@ struct MenuBarPopupView: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 Text(localizer.string("popup.updated", updatedAtText))
-                    .font(.system(size: 11))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -146,33 +157,48 @@ private struct MenuBarPopupMetricRowView: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 15, alignment: .center)
 
-                    Text(row.title)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        Text(row.title)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        if let averageValueText = row.averageValueText {
+                            TemperatureStyledText(
+                                text: localizer.string("popup.averageCompact", averageValueText),
+                                numberSize: 10,
+                                numberWeight: .medium
+                            )
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 5.5)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(TemperatureSurfaceTokens.subtlePillFill(for: colorScheme))
+                            )
+                        }
+                    }
 
                     Spacer(minLength: 4)
 
                     if let valueText = row.valueText {
-                        HStack(spacing: 6) {
-                            if let averageValueText = row.averageValueText {
-                                TemperatureStyledText(
-                                    text: localizer.string("popup.average", averageValueText),
-                                    numberSize: 10.5,
-                                    numberWeight: .regular
-                                )
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                            }
-                            TemperatureStyledText(
-                                text: valueText,
-                                numberSize: 13,
-                                numberWeight: .semibold
+                        TemperatureStyledText(
+                            text: valueText,
+                            numberSize: 13.5,
+                            numberWeight: .semibold,
+                            numberDesign: .rounded
+                        )
+                        .foregroundStyle(
+                            TemperatureThermalPalette.foregroundColor(
+                                level: row.thermalLevel,
+                                colorScheme: colorScheme,
+                                isStale: row.isStale,
+                                fallback: .primary
                             )
-                            .foregroundStyle(.primary)
-                            .frame(minWidth: 38, alignment: .trailing)
-                            .lineLimit(1)
-                        }
+                        )
+                        .frame(minWidth: 38, alignment: .trailing)
+                        .lineLimit(1)
                     } else if let statusText = row.statusText {
                         TemperatureStatusBadge(
                             text: statusText,
@@ -200,6 +226,7 @@ private struct MenuBarPopupMetricRowView: View {
                     : Color.clear
             )
             .contentShape(Rectangle())
+            .animation(.easeOut(duration: 0.12), value: isHovered)
         }
         .buttonStyle(.plain)
         .onHover { hovering in
@@ -219,14 +246,14 @@ private struct MenuBarPopupActionButton: View {
     var body: some View {
         Button(role: isDestructive ? .destructive : nil, action: action) {
             Text(title)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(
                     isDestructive
                         ? Color(nsColor: .systemRed).opacity(isHovered ? 1.0 : 0.88)
                         : (isHovered ? Color.primary : Color.secondary)
                 )
                 .lineLimit(1)
-                .padding(.horizontal, 5)
+                .padding(.horizontal, 4.5)
                 .padding(.vertical, 3.5)
                 .background(
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -241,6 +268,7 @@ private struct MenuBarPopupActionButton: View {
                         )
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .animation(.easeOut(duration: 0.12), value: isHovered)
         }
         .buttonStyle(.plain)
         .onHover { hovering in

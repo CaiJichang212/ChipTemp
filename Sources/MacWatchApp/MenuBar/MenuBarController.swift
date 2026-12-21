@@ -77,6 +77,9 @@ final class MenuBarController: NSObject {
         applyAppearance(settings.appearance)
         let title = MenuBarTitleFormatter.title(liveState: liveState, settings: settings)
         apply(title: title)
+        if popover.isShown {
+            updatePopoverSize()
+        }
     }
 
     @objc
@@ -131,8 +134,10 @@ final class MenuBarController: NSObject {
         guard let hostingController else {
             return
         }
+        hostingController.view.layoutSubtreeIfNeeded()
         let fitting = hostingController.view.fittingSize
-        popover.contentSize = NSSize(width: 264, height: max(220, fitting.height))
+        let targetWidth = fitting.width > 0 ? fitting.width : 224
+        popover.contentSize = NSSize(width: targetWidth, height: max(206, fitting.height))
     }
 
     private func showPopover(relativeTo button: NSStatusBarButton) {

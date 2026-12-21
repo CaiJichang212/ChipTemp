@@ -162,3 +162,8 @@
 "detail.relative.justNow" = "刚刚";
 "detail.relative.minutesAgo" = "%d 分钟前";
 "detail.relative.hoursAgo" = "%d 小时前";
+"popup.averageCompact" = "均 %@";
+"detail.meta.interval" = "采样间隔";
+"detail.meta.intervalValue" = "%d 秒";
+"detail.meta.status" = "当前状态";
+"detail.meta.samples" = "范围内样本";

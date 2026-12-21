@@ -13,6 +13,33 @@ struct TemperatureOverviewSnapshot: Equatable {
         let reasonText: String?
         let rawKey: String?
         let isStale: Bool
+        let primaryThermalLevel: TemperatureThermalLevel?
+
+        init(
+            domain: TemperatureDomain,
+            metricName: String,
+            title: String,
+            primaryValueText: String?,
+            averageValueText: String?,
+            abnormalStatusText: String?,
+            sourceText: String,
+            reasonText: String?,
+            rawKey: String?,
+            isStale: Bool,
+            primaryThermalLevel: TemperatureThermalLevel? = nil
+        ) {
+            self.domain = domain
+            self.metricName = metricName
+            self.title = title
+            self.primaryValueText = primaryValueText
+            self.averageValueText = averageValueText
+            self.abnormalStatusText = abnormalStatusText
+            self.sourceText = sourceText
+            self.reasonText = reasonText
+            self.rawKey = rawKey
+            self.isStale = isStale
+            self.primaryThermalLevel = primaryThermalLevel
+        }
 
         var id: TemperatureDomain { domain }
 
@@ -25,6 +52,7 @@ struct TemperatureOverviewSnapshot: Equatable {
 
     let hottestValueText: String
     let hottestDomainTitle: String?
+    let hottestThermalLevel: TemperatureThermalLevel?
     let updatedAt: Date?
     let rows: [Row]
     let availableMetricCount: Int
@@ -45,6 +73,11 @@ struct TemperatureOverviewSnapshot: Equatable {
         } ?? TemperatureFormatter.placeholder(unit: settings.temperatureUnit)
         hottestDomainTitle = liveState?.hottestValidSample.map {
             localizer.metricTitle(for: $0.domain)
+        }
+        if let hottest = liveState?.hottestValidSample, let value = hottest.valueCelsius {
+            hottestThermalLevel = TemperatureThermalLevel.resolve(celsius: value, domain: hottest.domain)
+        } else {
+            hottestThermalLevel = nil
         }
         updatedAt = liveState?.updatedAt
 
@@ -85,7 +118,13 @@ struct TemperatureOverviewSnapshot: Equatable {
                     localizer: localizer
                 ),
                 rawKey: TemperatureFormatter.rawKeyText(sample: sample, capability: capability),
-                isStale: TemperatureFormatter.isStale(sample: sample)
+                isStale: TemperatureFormatter.isStale(sample: sample),
+                primaryThermalLevel: {
+                    if isNormal, let valueCelsius = sample?.valueCelsius {
+                        return TemperatureThermalLevel.resolve(celsius: valueCelsius, domain: descriptor.domain)
+                    }
+                    return nil
+                }()
             )
         }
 
