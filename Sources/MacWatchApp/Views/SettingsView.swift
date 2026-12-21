@@ -136,11 +136,11 @@ struct SettingsView: View {
                 .background(SettingsFormScrollBarDisabler())
 
             case .compatibility:
-                VStack(alignment: .leading, spacing: 10) {
+                ScrollView {
                     CompatibilityView(compact: true)
-                    Spacer(minLength: 0)
+                        .padding(16)
                 }
-                .padding(16)
+                .scrollIndicators(.hidden)
             }
         }
         .frame(width: 560, height: 496)

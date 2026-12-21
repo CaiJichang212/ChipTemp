@@ -167,3 +167,9 @@
 "detail.meta.intervalValue" = "%ds";
 "detail.meta.status" = "Status";
 "detail.meta.samples" = "Samples";
+"compatibility.meta.model" = "Model";
+"compatibility.meta.chip" = "Chip";
+"compatibility.meta.scope" = "Support";
+"compatibility.meta.updatedAt" = "Updated";
+"compatibility.action.viewDetail" = "View Details";
+"compatibility.action.copyRawKey" = "Copy Raw Key";

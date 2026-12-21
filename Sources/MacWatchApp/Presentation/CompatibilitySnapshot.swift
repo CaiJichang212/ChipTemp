@@ -1,6 +1,33 @@
 import Foundation
 import MacWatchCore
 
+struct CompatibilityOverviewItem: Identifiable, Equatable {
+    enum Kind: String, CaseIterable, Equatable {
+        case model
+        case chip
+        case supportScope
+        case updatedAt
+    }
+
+    enum Tone: Equatable {
+        case info
+        case healthy
+        case warning
+        case indigo
+        case copper
+        case neutral
+    }
+
+    let kind: Kind
+    let iconName: String
+    let label: String
+    let valueText: String
+    let isPlaceholder: Bool
+    let tone: Tone
+
+    var id: Kind { kind }
+}
+
 struct CompatibilitySnapshot: Equatable {
     struct Row: Identifiable, Equatable {
         let domain: TemperatureDomain
@@ -27,12 +54,22 @@ struct CompatibilitySnapshot: Equatable {
     }
 
     let rows: [Row]
+    let updatedAt: Date?
+    let overviewItems: [CompatibilityOverviewItem]
 
     var healthyCount: Int { rows.filter(\.isHealthy).count }
     var totalCount: Int { rows.count }
 
-    init(liveState: LiveTemperatureState?, localizer: AppLocalizer = .english) {
-        rows = TemperatureMetricCatalog.compatibilityMetrics.map { descriptor in
+    func overviewItem(_ kind: CompatibilityOverviewItem.Kind) -> CompatibilityOverviewItem? {
+        overviewItems.first(where: { $0.kind == kind })
+    }
+
+    init(
+        liveState: LiveTemperatureState?,
+        localizer: AppLocalizer = .english,
+        deviceContext: FirstRunGuideContext? = nil
+    ) {
+        let resolvedRows: [Row] = TemperatureMetricCatalog.compatibilityMetrics.map { descriptor in
             let sample = liveState?.samplesByMetricName[descriptor.metricName]
             let capability = liveState?.capabilitiesByDomain[descriptor.domain]
             let isHealthy: Bool
@@ -63,5 +100,60 @@ struct CompatibilitySnapshot: Equatable {
                 isHealthy: isHealthy
             )
         }
+        rows = resolvedRows
+
+        let resolvedUpdatedAt = liveState?.updatedAt ?? resolvedRows.compactMap(\.updatedAt).max()
+        updatedAt = resolvedUpdatedAt
+
+        let scopeItem: CompatibilityOverviewItem
+        if let deviceContext {
+            scopeItem = CompatibilityOverviewItem(
+                kind: .supportScope,
+                iconName: deviceContext.isSupportedTargetMachine ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
+                label: localizer.string("compatibility.meta.scope"),
+                valueText: deviceContext.isSupportedTargetMachine
+                    ? localizer.string("firstRun.compatibility.inScope")
+                    : localizer.string("firstRun.compatibility.outOfScope"),
+                isPlaceholder: false,
+                tone: deviceContext.isSupportedTargetMachine ? .healthy : .warning
+            )
+        } else {
+            scopeItem = CompatibilityOverviewItem(
+                kind: .supportScope,
+                iconName: "checkmark.seal",
+                label: localizer.string("compatibility.meta.scope"),
+                valueText: "--",
+                isPlaceholder: true,
+                tone: .neutral
+            )
+        }
+
+        overviewItems = [
+            CompatibilityOverviewItem(
+                kind: .model,
+                iconName: "laptopcomputer",
+                label: localizer.string("compatibility.meta.model"),
+                valueText: deviceContext?.modelIdentifier ?? "--",
+                isPlaceholder: deviceContext?.modelIdentifier == nil,
+                tone: deviceContext?.modelIdentifier != nil ? .info : .neutral
+            ),
+            CompatibilityOverviewItem(
+                kind: .chip,
+                iconName: "cpu",
+                label: localizer.string("compatibility.meta.chip"),
+                valueText: deviceContext?.chipName ?? "--",
+                isPlaceholder: deviceContext?.chipName == nil,
+                tone: deviceContext?.chipName != nil ? .indigo : .neutral
+            ),
+            scopeItem,
+            CompatibilityOverviewItem(
+                kind: .updatedAt,
+                iconName: "clock",
+                label: localizer.string("compatibility.meta.updatedAt"),
+                valueText: TemperatureTimestampFormatter.shortTimeText(resolvedUpdatedAt, locale: localizer.locale),
+                isPlaceholder: resolvedUpdatedAt == nil,
+                tone: resolvedUpdatedAt != nil ? .copper : .neutral
+            ),
+        ]
     }
 }

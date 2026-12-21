@@ -115,7 +115,9 @@ struct ContentView: View {
                     onOpenCompatibility: { selection = .compatibility }
                 )
             case .compatibility:
-                CompatibilityView(compact: false)
+                CompatibilityView(compact: false) { domain in
+                    selection = .detail(domain)
+                }
             case let .detail(domain):
                 TemperatureDetailView(descriptor: TemperatureMetricCatalog.requiredMetric(for: domain))
             }

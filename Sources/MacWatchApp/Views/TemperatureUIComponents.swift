@@ -76,34 +76,86 @@ enum TemperatureSurfaceTokens {
 }
 
 struct TemperatureStatusBadge: View {
+    enum Size: Equatable {
+        case compact
+        case regular
+    }
+
     @Environment(\.colorScheme) private var colorScheme
 
     let text: String
     var tone: TemperatureSemanticTone = .neutral
+    var size: Size = .compact
 
-    init(text: String, tone: TemperatureSemanticTone = .neutral) {
+    init(text: String, tone: TemperatureSemanticTone = .neutral, size: Size = .compact) {
         self.text = text
         self.tone = tone
+        self.size = size
     }
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: contentSpacing) {
             Circle()
                 .fill(dotColor)
-                .frame(width: 6, height: 6)
+                .frame(width: dotDiameter, height: dotDiameter)
 
             Text(text)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: fontSize, weight: .medium))
                 .foregroundStyle(textColor)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
+        .padding(.horizontal, horizontalPadding)
+        .padding(.vertical, verticalPadding)
         .background(backgroundColor, in: Capsule())
         .overlay(
             Capsule()
                 .strokeBorder(borderColor, lineWidth: 1)
         )
+    }
+
+    private var contentSpacing: CGFloat {
+        switch size {
+        case .compact:
+            return 5
+        case .regular:
+            return 6
+        }
+    }
+
+    private var dotDiameter: CGFloat {
+        switch size {
+        case .compact:
+            return 6
+        case .regular:
+            return 7
+        }
+    }
+
+    private var fontSize: CGFloat {
+        switch size {
+        case .compact:
+            return 11
+        case .regular:
+            return 12
+        }
+    }
+
+    private var horizontalPadding: CGFloat {
+        switch size {
+        case .compact:
+            return 8
+        case .regular:
+            return 10
+        }
+    }
+
+    private var verticalPadding: CGFloat {
+        switch size {
+        case .compact:
+            return 3
+        case .regular:
+            return 4
+        }
     }
 
     private var dotColor: Color {

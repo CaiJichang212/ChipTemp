@@ -876,6 +876,68 @@ final class TemperaturePresentationTests: XCTestCase {
         XCTAssertEqual(ssdRow.abnormalReasonText, ssdRow.reasonText)
     }
 
+    func testCompatibilitySnapshotPopulatesOverviewItemsForSupportedAndUnsupportedDevices() throws {
+        let sessionID = UUID()
+        let timestamp = Date(timeIntervalSince1970: 1_500)
+        let state = LiveTemperatureState(
+            sessionID: sessionID,
+            updatedAt: timestamp,
+            samplesByMetricName: [:],
+            capabilitiesByDomain: [:],
+            hottestValidSample: nil
+        )
+        let supportedContext = FirstRunGuideContext(
+            modelIdentifier: "Mac15,12",
+            chipName: "Apple M3",
+            isAppleSilicon: true,
+            isMacBookAir: true
+        )
+
+        let englishSnapshot = CompatibilitySnapshot(
+            liveState: state,
+            localizer: .english,
+            deviceContext: supportedContext
+        )
+        XCTAssertEqual(englishSnapshot.overviewItems.map(\.kind), [.model, .chip, .supportScope, .updatedAt])
+        XCTAssertEqual(englishSnapshot.overviewItem(.model)?.valueText, "Mac15,12")
+        XCTAssertEqual(englishSnapshot.overviewItem(.model)?.tone, .info)
+        XCTAssertEqual(englishSnapshot.overviewItem(.chip)?.valueText, "Apple M3")
+        XCTAssertEqual(englishSnapshot.overviewItem(.chip)?.tone, .indigo)
+        XCTAssertEqual(englishSnapshot.overviewItem(.supportScope)?.valueText, "In Scope")
+        XCTAssertEqual(englishSnapshot.overviewItem(.supportScope)?.tone, .healthy)
+        XCTAssertEqual(englishSnapshot.overviewItem(.updatedAt)?.isPlaceholder, false)
+        XCTAssertEqual(englishSnapshot.overviewItem(.updatedAt)?.tone, .copper)
+
+        let unsupportedContext = FirstRunGuideContext(
+            modelIdentifier: "Mac14,9",
+            chipName: "Apple M2 Pro",
+            isAppleSilicon: true,
+            isMacBookAir: false
+        )
+        let chineseSnapshot = CompatibilitySnapshot(
+            liveState: state,
+            localizer: .chinese,
+            deviceContext: unsupportedContext
+        )
+        XCTAssertEqual(chineseSnapshot.overviewItem(.model)?.label, "机型")
+        XCTAssertEqual(chineseSnapshot.overviewItem(.chip)?.label, "芯片")
+        XCTAssertEqual(chineseSnapshot.overviewItem(.supportScope)?.label, "兼容范围")
+        XCTAssertEqual(chineseSnapshot.overviewItem(.supportScope)?.valueText, "不在范围内")
+        XCTAssertEqual(chineseSnapshot.overviewItem(.supportScope)?.tone, .warning)
+        XCTAssertEqual(chineseSnapshot.overviewItem(.updatedAt)?.label, "最近更新")
+    }
+
+    func testCompatibilitySnapshotWithoutDeviceContextUsesNeutralPlaceholders() {
+        let snapshot = CompatibilitySnapshot(liveState: nil, localizer: .english)
+
+        XCTAssertEqual(snapshot.overviewItems.map(\.kind), [.model, .chip, .supportScope, .updatedAt])
+        for item in snapshot.overviewItems {
+            XCTAssertEqual(item.valueText, "--")
+            XCTAssertTrue(item.isPlaceholder)
+            XCTAssertEqual(item.tone, .neutral)
+        }
+    }
+
     func testNewUILocalizationKeysResolveInChineseAndEnglish() {
         let keys = [
             "settings.tab.general",
@@ -902,6 +964,12 @@ final class TemperaturePresentationTests: XCTestCase {
             "detail.meta.intervalValue",
             "detail.meta.status",
             "detail.meta.samples",
+            "compatibility.meta.model",
+            "compatibility.meta.chip",
+            "compatibility.meta.scope",
+            "compatibility.meta.updatedAt",
+            "compatibility.action.viewDetail",
+            "compatibility.action.copyRawKey",
         ]
 
         for key in keys {

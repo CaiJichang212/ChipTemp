@@ -167,3 +167,9 @@
 "detail.meta.intervalValue" = "%d 秒";
 "detail.meta.status" = "当前状态";
 "detail.meta.samples" = "范围内样本";
+"compatibility.meta.model" = "机型";
+"compatibility.meta.chip" = "芯片";
+"compatibility.meta.scope" = "兼容范围";
+"compatibility.meta.updatedAt" = "最近更新";
+"compatibility.action.viewDetail" = "查看详情";
+"compatibility.action.copyRawKey" = "复制原始键";
