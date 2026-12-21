@@ -13,10 +13,10 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/MacWatch/releases"><img src="https://img.shields.io/badge/Version-v0.2-blue?style=flat-square" alt="Version" /></a>
+    <a href="https://github.com/CaiJichang212/ChipTemp/releases"><img src="https://img.shields.io/badge/Version-v0.2-blue?style=flat-square" alt="Version" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
-    <a href="https://github.com/CaiJichang212/MacWatch/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/MacWatch?style=flat-square&logo=github" alt="GitHub Stars" /></a>
-    <a href="https://github.com/CaiJichang212/MacWatch/network/members"><img src="https://img.shields.io/github/forks/CaiJichang212/MacWatch?style=flat-square&logo=git" alt="GitHub Forks" /></a>
+    <a href="https://github.com/CaiJichang212/ChipTemp/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/ChipTemp?style=flat-square&logo=github" alt="GitHub Stars" /></a>
+    <a href="https://github.com/CaiJichang212/ChipTemp/network/members"><img src="https://img.shields.io/github/forks/CaiJichang212/ChipTemp?style=flat-square&logo=git" alt="GitHub Forks" /></a>
     <img src="https://img.shields.io/badge/macOS-13%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
     <img src="https://img.shields.io/badge/Swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+" />
     <img src="https://img.shields.io/badge/Arch-Apple%20Silicon-4E9A06?style=flat-square" alt="Apple Silicon" />
@@ -91,8 +91,8 @@ flowchart LR
 
 ### 2. Clone & initialize submodule
 ```bash
-git clone https://github.com/CaiJichang212/MacWatch.git
-cd MacWatch
+git clone https://github.com/CaiJichang212/ChipTemp.git
+cd ChipTemp
 git submodule update --init --recursive
 ```
 
@@ -214,7 +214,7 @@ Key documentation:
 
 If ChipTemp is useful to you, consider giving it a **Star ⭐**!
 
-[![Star History Chart](https://api.star-history.com/svg?repos=CaiJichang212/MacWatch&type=Date)](https://star-history.com/#CaiJichang212/MacWatch&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=CaiJichang212/ChipTemp&type=Date)](https://star-history.com/#CaiJichang212/ChipTemp&Date)
 
 ---
 
