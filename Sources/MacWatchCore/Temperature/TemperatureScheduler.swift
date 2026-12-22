@@ -41,6 +41,7 @@ public final actor TemperatureScheduler {
     private var isRunning = false
     private var isPaused = false
     private var sessionID: UUID?
+    private var gridOrigin: Date?
 
     public init(
         probes: [any TemperatureProbe],
@@ -78,6 +79,7 @@ public final actor TemperatureScheduler {
 
     public func start(sessionID: UUID) async {
         self.sessionID = sessionID
+        self.gridOrigin = nil
         isRunning = true
         isPaused = false
         statesByProbeID.removeAll(keepingCapacity: true)
@@ -103,7 +105,7 @@ public final actor TemperatureScheduler {
 
         if shouldAutoTick {
             runLoopTask?.cancel()
-            runLoopTask = Task { [weak self] in
+            runLoopTask = Task.detached(priority: .utility) { [weak self] in
                 await self?.runLoop()
             }
         }
@@ -155,6 +157,7 @@ public final actor TemperatureScheduler {
         }
 
         let now = clock()
+        self.gridOrigin = nil
         for probeID in orderedProbeIDs {
             guard var state = statesByProbeID[probeID] else {
                 continue
@@ -172,7 +175,7 @@ public final actor TemperatureScheduler {
         }
 
         if shouldAutoTick && runLoopTask == nil {
-            runLoopTask = Task { [weak self] in
+            runLoopTask = Task.detached(priority: .utility) { [weak self] in
                 await self?.runLoop()
             }
         }
@@ -189,6 +192,7 @@ public final actor TemperatureScheduler {
         runLoopTask = nil
 
         sessionID = nil
+        gridOrigin = nil
         statesByProbeID = [:]
     }
 
@@ -224,6 +228,14 @@ public final actor TemperatureScheduler {
     }
 
     private func processTick(sessionID: UUID, at now: Date) async {
+        let isEstablishingGrid = (gridOrigin == nil)
+        if gridOrigin == nil {
+            gridOrigin = now
+        }
+
+        var tickEvents: [TemperatureSampleEvent] = []
+        tickEvents.reserveCapacity(orderedProbeIDs.count)
+
         for probeID in orderedProbeIDs {
             guard var state = statesByProbeID[probeID] else {
                 continue
@@ -232,11 +244,32 @@ public final actor TemperatureScheduler {
                 continue
             }
 
-            if now >= state.nextRealtimeAt {
-                state.nextRealtimeAt = now.addingTimeInterval(state.policy.realtimeInterval)
-                let shouldWriteHistory = now >= state.nextHistoryAt
+            let realtimeTolerance = min(0.02, state.policy.realtimeInterval * 0.1)
+            if state.nextRealtimeAt.timeIntervalSince(now) <= realtimeTolerance {
+                if isEstablishingGrid {
+                    state.nextRealtimeAt = now.addingTimeInterval(state.policy.realtimeInterval)
+                } else {
+                    state.nextRealtimeAt = advanceGridDeadline(
+                        previous: state.nextRealtimeAt,
+                        interval: state.policy.realtimeInterval,
+                        now: now,
+                        tolerance: realtimeTolerance
+                    )
+                }
+
+                let historyTolerance = min(0.02, state.policy.historyInterval * 0.1)
+                let shouldWriteHistory = state.nextHistoryAt.timeIntervalSince(now) <= historyTolerance
                 if shouldWriteHistory {
-                    state.nextHistoryAt = now.addingTimeInterval(state.policy.historyInterval)
+                    if isEstablishingGrid {
+                        state.nextHistoryAt = now.addingTimeInterval(state.policy.historyInterval)
+                    } else {
+                        state.nextHistoryAt = advanceGridDeadline(
+                            previous: state.nextHistoryAt,
+                            interval: state.policy.historyInterval,
+                            now: now,
+                            tolerance: historyTolerance
+                        )
+                    }
                 }
 
                 let samples = await readSamples(
@@ -266,7 +299,7 @@ public final actor TemperatureScheduler {
                     state.consecutiveFailures += 1
                 }
 
-                await bus.publish(.samples(
+                tickEvents.append(.samples(
                     sanitizedSamples,
                     context: SampleContext(
                         sessionID: sessionID,
@@ -277,23 +310,44 @@ public final actor TemperatureScheduler {
                 ))
 
                 if shouldWriteHistory, hasValidSamples == false {
-                    await publishReadFailureGap(
+                    tickEvents.append(makeReadFailureGapEvent(
                         for: state,
                         samples: sanitizedSamples,
                         at: now,
                         sessionID: sessionID
-                    )
+                    ))
                 }
 
                 if shouldPublishStale(state: state, at: now) {
-                    await publishStaleSample(for: probe.domain, state: &state, at: now, sessionID: sessionID)
+                    tickEvents.append(contentsOf: makeStaleEvents(for: probe.domain, state: &state, at: now, sessionID: sessionID))
                 }
             } else if shouldPublishStale(state: state, at: now) {
-                await publishStaleSample(for: probe.domain, state: &state, at: now, sessionID: sessionID)
+                tickEvents.append(contentsOf: makeStaleEvents(for: probe.domain, state: &state, at: now, sessionID: sessionID))
             }
 
             statesByProbeID[probeID] = state
         }
+
+        if tickEvents.isEmpty == false {
+            await bus.publishBatch(tickEvents)
+        }
+    }
+
+    private func advanceGridDeadline(
+        previous: Date,
+        interval: TimeInterval,
+        now: Date,
+        tolerance: TimeInterval
+    ) -> Date {
+        guard interval > 0 else {
+            return now
+        }
+        let elapsed = now.timeIntervalSince(previous)
+        if elapsed < -tolerance {
+            return previous
+        }
+        let steps = max(1.0, floor((elapsed + tolerance) / interval) + 1.0)
+        return previous.addingTimeInterval(steps * interval)
     }
 
     private func readSamples(
@@ -340,38 +394,43 @@ public final actor TemperatureScheduler {
         return now >= staleDueAt
     }
 
-    private func publishStaleSample(
+    private func makeStaleEvents(
         for domain: TemperatureDomain,
         state: inout ProbeState,
         at now: Date,
         sessionID: UUID
-    ) async {
+    ) -> [TemperatureSampleEvent] {
         guard let lastValidSample = state.lastValidSample else {
-            return
+            return []
         }
 
         let staleSample = makeStaleSample(from: lastValidSample, sessionID: sessionID, at: now)
         state.isStalePublished = true
         state.staleDueAt = nil
-        await bus.publish(.samples(
-            [staleSample],
-            context: SampleContext(
-                sessionID: sessionID,
-                probeID: state.probeID,
-                sampledAt: now,
-                shouldWriteHistory: false
-            )
-        ))
-
-        await publishGap(
-            eventType: .probeStale,
-            sessionID: sessionID,
-            at: now,
-            reasonCode: "stale",
-            message: "\(domain.rawValue) sample stale",
-            domain: domain,
-            metricName: lastValidSample.metricName
-        )
+        return [
+            .samples(
+                [staleSample],
+                context: SampleContext(
+                    sessionID: sessionID,
+                    probeID: state.probeID,
+                    sampledAt: now,
+                    shouldWriteHistory: false
+                )
+            ),
+            .gap(
+                TimelineEvent(
+                    id: UUID(),
+                    sessionID: sessionID,
+                    eventType: .probeStale,
+                    startedAt: now,
+                    endedAt: nil,
+                    domain: domain,
+                    metricName: lastValidSample.metricName,
+                    reasonCode: "stale",
+                    message: "\(domain.rawValue) sample stale"
+                )
+            ),
+        ]
     }
 
     private func publishGap(
@@ -404,21 +463,25 @@ public final actor TemperatureScheduler {
         )
     }
 
-    private func publishReadFailureGap(
+    private func makeReadFailureGapEvent(
         for state: ProbeState,
         samples: [TemperatureSample],
         at timestamp: Date,
         sessionID: UUID
-    ) async {
+    ) -> TemperatureSampleEvent {
         let representativeSample = samples.first
-        await publishGap(
-            eventType: .probeReadFailed,
-            sessionID: sessionID,
-            at: timestamp,
-            reasonCode: representativeSample?.errorCode ?? "readFailed",
-            message: "\(state.probeID) read failed",
-            domain: state.probe.domain,
-            metricName: representativeSample?.metricName ?? state.probe.defaultMetricName
+        return .gap(
+            TimelineEvent(
+                id: UUID(),
+                sessionID: sessionID,
+                eventType: .probeReadFailed,
+                startedAt: timestamp,
+                endedAt: nil,
+                domain: state.probe.domain,
+                metricName: representativeSample?.metricName ?? state.probe.defaultMetricName,
+                reasonCode: representativeSample?.errorCode ?? "readFailed",
+                message: "\(state.probeID) read failed"
+            )
         )
     }
 

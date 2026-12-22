@@ -4,14 +4,28 @@ import IOKit
 public protocol SMCValueReading: Sendable {
     func getAllKeys() -> [String]
     func getValue(_ key: String) -> Double?
+    func discoverCandidateKeys(_ candidates: [String]) -> [String]
+}
+
+public extension SMCValueReading {
+    func discoverCandidateKeys(_ candidates: [String]) -> [String] {
+        let existing = Set(getAllKeys())
+        return candidates.filter { existing.contains($0) }
+    }
 }
 
 public final class SMCReadOnlyClient: SMCValueReading, @unchecked Sendable {
-    private var connection: io_connect_t = 0
-
-    public init() {
-        openConnection()
+    private struct CachedKeyInfo {
+        let dataSize: UInt32
+        let dataType: String
     }
+
+    private let lock = NSLock()
+    private var connection: io_connect_t = 0
+    private var didAttemptOpen = false
+    private var keyInfoCache: [String: CachedKeyInfo?] = [:]
+
+    public init() {}
 
     deinit {
         if connection != 0 {
@@ -20,32 +34,57 @@ public final class SMCReadOnlyClient: SMCValueReading, @unchecked Sendable {
     }
 
     public var isAvailable: Bool {
-        connection != 0
+        lock.withLock {
+            ensureConnectionLocked()
+            return connection != 0
+        }
     }
 
     public func getAllKeys() -> [String] {
-        guard let keyCount = getValue("#KEY") else {
-            return []
-        }
-
-        var keys: [String] = []
-        for index in 0..<Int(keyCount) {
-            var input = SMCKeyData()
-            var output = SMCKeyData()
-            input.data8 = SMCCommand.readIndex.rawValue
-            input.data32 = UInt32(index)
-
-            guard performCall(command: .kernelIndex, input: &input, output: &output) == kIOReturnSuccess else {
-                continue
+        lock.withLock {
+            ensureConnectionLocked()
+            guard connection != 0, let keyCount = getValueLocked("#KEY") else {
+                return []
             }
 
-            keys.append(output.key.toString())
+            var keys: [String] = []
+            keys.reserveCapacity(Int(keyCount))
+            for index in 0..<Int(keyCount) {
+                var input = SMCKeyData()
+                var output = SMCKeyData()
+                input.data8 = SMCCommand.readIndex.rawValue
+                input.data32 = UInt32(index)
+
+                guard performCallLocked(command: .kernelIndex, input: &input, output: &output) == kIOReturnSuccess else {
+                    continue
+                }
+
+                keys.append(output.key.toString())
+            }
+            return keys
         }
-        return keys
+    }
+
+    public func discoverCandidateKeys(_ candidates: [String]) -> [String] {
+        lock.withLock {
+            ensureConnectionLocked()
+            guard connection != 0 else {
+                return []
+            }
+
+            return candidates.filter { cachedKeyInfoLocked(for: $0) != nil }
+        }
     }
 
     public func getValue(_ key: String) -> Double? {
-        guard let value = readValue(for: key) else {
+        lock.withLock {
+            ensureConnectionLocked()
+            return getValueLocked(key)
+        }
+    }
+
+    private func getValueLocked(_ key: String) -> Double? {
+        guard let value = readValueLocked(for: key) else {
             return nil
         }
 
@@ -57,7 +96,15 @@ public final class SMCReadOnlyClient: SMCValueReading, @unchecked Sendable {
         return decode(value: value)
     }
 
-    private func openConnection() {
+    private func ensureConnectionLocked() {
+        guard didAttemptOpen == false else {
+            return
+        }
+        didAttemptOpen = true
+        openConnectionLocked()
+    }
+
+    private func openConnectionLocked() {
         var iterator: io_iterator_t = 0
         let matching = IOServiceMatching("AppleSMC")
         guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == kIOReturnSuccess else {
@@ -74,36 +121,56 @@ public final class SMCReadOnlyClient: SMCValueReading, @unchecked Sendable {
         IOServiceOpen(device, mach_task_self_, 0, &connection)
     }
 
-    private func readValue(for key: String) -> SMCValue? {
+    private func cachedKeyInfoLocked(for key: String) -> CachedKeyInfo? {
         guard connection != 0, key.count == 4 else {
+            return nil
+        }
+
+        if let cached = keyInfoCache[key] {
+            return cached
+        }
+
+        var input = SMCKeyData()
+        var output = SMCKeyData()
+        input.key = FourCharCode(fromString: key)
+        input.data8 = SMCCommand.readKeyInfo.rawValue
+
+        guard performCallLocked(command: .kernelIndex, input: &input, output: &output) == kIOReturnSuccess,
+              output.keyInfo.dataSize > 0 else {
+            keyInfoCache[key] = .some(nil)
+            return nil
+        }
+
+        let info = CachedKeyInfo(
+            dataSize: UInt32(output.keyInfo.dataSize),
+            dataType: output.keyInfo.dataType.toString()
+        )
+        keyInfoCache[key] = info
+        return info
+    }
+
+    private func readValueLocked(for key: String) -> SMCValue? {
+        guard let keyInfo = cachedKeyInfoLocked(for: key) else {
             return nil
         }
 
         var input = SMCKeyData()
         var output = SMCKeyData()
-
         input.key = FourCharCode(fromString: key)
-        input.data8 = SMCCommand.readKeyInfo.rawValue
-        guard performCall(command: .kernelIndex, input: &input, output: &output) == kIOReturnSuccess else {
-            return nil
-        }
-
-        let dataSize = output.keyInfo.dataSize
-        let dataType = output.keyInfo.dataType
-        input.keyInfo.dataSize = dataSize
+        input.keyInfo.dataSize = IOByteCount32(keyInfo.dataSize)
         input.data8 = SMCCommand.readBytes.rawValue
-        guard performCall(command: .kernelIndex, input: &input, output: &output) == kIOReturnSuccess else {
+        guard performCallLocked(command: .kernelIndex, input: &input, output: &output) == kIOReturnSuccess else {
             return nil
         }
 
         let rawBytes = withUnsafeBytes(of: output.bytes) { buffer in
-            Array(buffer.prefix(Int(dataSize)))
+            Array(buffer.prefix(Int(keyInfo.dataSize)))
         }
 
         return SMCValue(
             key: key,
-            dataSize: UInt32(dataSize),
-            dataType: dataType.toString(),
+            dataSize: keyInfo.dataSize,
+            dataType: keyInfo.dataType,
             bytes: rawBytes
         )
     }
@@ -168,7 +235,7 @@ public final class SMCReadOnlyClient: SMCValueReading, @unchecked Sendable {
         }
     }
 
-    private func performCall(
+    private func performCallLocked(
         command: SMCCommand,
         input: inout SMCKeyData,
         output: inout SMCKeyData

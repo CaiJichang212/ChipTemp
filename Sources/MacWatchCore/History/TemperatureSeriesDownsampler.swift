@@ -8,11 +8,13 @@ public struct TemperatureSeriesDownsampler: Sendable {
         gaps: [TimelineEvent],
         maxPoints: Int
     ) -> [TemperatureSample] {
-        guard maxPoints > 0, samples.count > maxPoints else {
-            return samples.sorted(by: TemperatureSeriesDownsampler.sampleOrder)
+        let sortedSamples = Self.isOrdered(samples)
+            ? samples
+            : samples.sorted(by: TemperatureSeriesDownsampler.sampleOrder)
+        guard maxPoints > 0, sortedSamples.count > maxPoints else {
+            return sortedSamples
         }
 
-        let sortedSamples = samples.sorted(by: TemperatureSeriesDownsampler.sampleOrder)
         let invalidSamples = sortedSamples.filter { sample in
             sample.quality != .valid || sample.valueCelsius == nil
         }
@@ -29,7 +31,9 @@ public struct TemperatureSeriesDownsampler: Sendable {
 
         var merged = (invalidSamples + reducedValid)
             .uniqued(by: \.id)
-            .sorted(by: TemperatureSeriesDownsampler.sampleOrder)
+        if Self.isOrdered(merged) == false {
+            merged.sort(by: TemperatureSeriesDownsampler.sampleOrder)
+        }
 
         if merged.count > maxPoints {
             merged = evenlySpaced(samples: merged, maxPoints: maxPoints)
@@ -42,16 +46,18 @@ public struct TemperatureSeriesDownsampler: Sendable {
         samples: [TemperatureSample],
         gaps: [TimelineEvent]
     ) -> [[TemperatureSample]] {
-        let validSamples = samples
-            .filter { $0.quality == .valid && $0.valueCelsius != nil }
-            .sorted(by: TemperatureSeriesDownsampler.sampleOrder)
+        let filteredValid = samples.filter { $0.quality == .valid && $0.valueCelsius != nil }
+        let validSamples = Self.isOrdered(filteredValid)
+            ? filteredValid
+            : filteredValid.sorted(by: TemperatureSeriesDownsampler.sampleOrder)
         guard validSamples.isEmpty == false else {
             return []
         }
 
-        let sortedGaps = gaps
-            .filter(isGapEvent)
-            .sorted { lhs, rhs in
+        let filteredGaps = gaps.filter(isGapEvent)
+        let sortedGaps = Self.isGapsOrdered(filteredGaps)
+            ? filteredGaps
+            : filteredGaps.sorted { lhs, rhs in
                 if lhs.startedAt == rhs.startedAt {
                     return lhs.id.uuidString < rhs.id.uuidString
                 }
@@ -259,6 +265,36 @@ public struct TemperatureSeriesDownsampler: Sendable {
             return lhs.id.uuidString < rhs.id.uuidString
         }
         return lhs.timestamp < rhs.timestamp
+    }
+
+    private static func isOrdered(_ samples: [TemperatureSample]) -> Bool {
+        guard samples.count > 1 else { return true }
+        for index in 1..<samples.count {
+            let previous = samples[index - 1]
+            let current = samples[index]
+            if previous.timestamp > current.timestamp {
+                return false
+            }
+            if previous.timestamp == current.timestamp && previous.id.uuidString > current.id.uuidString {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func isGapsOrdered(_ gaps: [TimelineEvent]) -> Bool {
+        guard gaps.count > 1 else { return true }
+        for index in 1..<gaps.count {
+            let previous = gaps[index - 1]
+            let current = gaps[index]
+            if previous.startedAt > current.startedAt {
+                return false
+            }
+            if previous.startedAt == current.startedAt && previous.id.uuidString > current.id.uuidString {
+                return false
+            }
+        }
+        return true
     }
 }
 

@@ -50,7 +50,7 @@ public struct TemperatureSample: Codable, Identifiable, Hashable, Sendable {
     }
 
     public static func makeValid(
-        id: UUID = UUID(),
+        id: UUID? = nil,
         sessionID: UUID,
         timestamp: Date,
         metricName: String,
@@ -64,7 +64,7 @@ public struct TemperatureSample: Codable, Identifiable, Hashable, Sendable {
         attributes: [String: String] = [:]
     ) throws -> TemperatureSample {
         return try TemperatureSample(
-            id: id,
+            id: id ?? MonotonicUUID.make(timestamp: timestamp),
             sessionID: sessionID,
             timestamp: timestamp,
             metricName: metricName,
@@ -81,7 +81,7 @@ public struct TemperatureSample: Codable, Identifiable, Hashable, Sendable {
     }
 
     public static func makeInvalid(
-        id: UUID = UUID(),
+        id: UUID? = nil,
         sessionID: UUID,
         timestamp: Date,
         metricName: String,
@@ -96,7 +96,7 @@ public struct TemperatureSample: Codable, Identifiable, Hashable, Sendable {
         attributes: [String: String] = [:]
     ) throws -> TemperatureSample {
         return try TemperatureSample(
-            id: id,
+            id: id ?? MonotonicUUID.make(timestamp: timestamp),
             sessionID: sessionID,
             timestamp: timestamp,
             metricName: metricName,

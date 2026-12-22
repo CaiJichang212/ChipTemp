@@ -50,6 +50,12 @@ public final class InMemorySessionHistoryRepository: SessionHistoryRepository {
         samplesBySession[sample.sessionID, default: []].append(sample)
     }
 
+    public func insertSamples(_ samples: [TemperatureSample]) throws {
+        for sample in samples {
+            samplesBySession[sample.sessionID, default: []].append(sample)
+        }
+    }
+
     public func insertCapability(_ capability: TemperatureCapability) throws {
         capabilitiesBySession[capability.sessionID, default: []].append(capability)
     }

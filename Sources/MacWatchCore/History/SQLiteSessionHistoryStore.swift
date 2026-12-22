@@ -4,15 +4,28 @@ import SQLite3
 private let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
 public final class SQLiteSessionHistoryStore: SessionHistoryStore {
+    private static let insertSampleSQL = """
+    INSERT INTO temperature_sample (
+        id, session_id, timestamp_ms, metric_name, domain, device_id, display_name,
+        value_celsius, source, quality, raw_key, error_code, attributes_json, created_at_ms
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    """
+
     private let databaseURL: URL
     private let lock = NSLock()
     private var database: OpaquePointer?
+    private var cachedInsertSampleStatement: OpaquePointer?
+    private let jsonEncoder = JSONEncoder()
+    private let jsonDecoder = JSONDecoder()
 
     public init(databaseURL: URL) {
         self.databaseURL = databaseURL
     }
 
     deinit {
+        if let cachedInsertSampleStatement {
+            sqlite3_finalize(cachedInsertSampleStatement)
+        }
         if let database {
             sqlite3_close(database)
         }
@@ -20,7 +33,7 @@ public final class SQLiteSessionHistoryStore: SessionHistoryStore {
 
     public func initialize() throws {
         try withDatabase { database in
-            try exec("PRAGMA foreign_keys = ON;", database: database)
+            try configurePragmas(database: database)
             for statement in SQLiteSchema.createStatements {
                 try exec(statement, database: database)
             }
@@ -49,6 +62,9 @@ public final class SQLiteSessionHistoryStore: SessionHistoryStore {
                 bindNullableText(session.osVersion, at: 7, statement: statement)
                 bindInt64(milliseconds(session.startedAt), at: 8, statement: statement)
             }
+        }
+        try? withDatabase { database in
+            try exec("PRAGMA wal_checkpoint(TRUNCATE);", database: database)
         }
     }
 
@@ -83,30 +99,59 @@ public final class SQLiteSessionHistoryStore: SessionHistoryStore {
     }
 
     public func insertSample(_ sample: TemperatureSample) throws {
-        try withDatabase { database in
-            let sql = """
-            INSERT INTO temperature_sample (
-                id, session_id, timestamp_ms, metric_name, domain, device_id, display_name,
-                value_celsius, source, quality, raw_key, error_code, attributes_json, created_at_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-            """
-            try prepareAndStep(sql, database: database) { statement in
-                bindText(sample.id.uuidString, at: 1, statement: statement)
-                bindText(sample.sessionID.uuidString, at: 2, statement: statement)
-                bindInt64(milliseconds(sample.timestamp), at: 3, statement: statement)
-                bindText(sample.metricName, at: 4, statement: statement)
-                bindText(sample.domain.rawValue, at: 5, statement: statement)
-                bindText(sample.deviceID, at: 6, statement: statement)
-                bindText(sample.displayName, at: 7, statement: statement)
-                bindNullableDouble(sample.valueCelsius, at: 8, statement: statement)
-                bindText(sample.source.rawValue, at: 9, statement: statement)
-                bindText(sample.quality.rawValue, at: 10, statement: statement)
-                bindNullableText(sample.rawKey, at: 11, statement: statement)
-                bindNullableText(sample.errorCode, at: 12, statement: statement)
-                bindText(encodeAttributes(sample.attributes), at: 13, statement: statement)
-                bindInt64(milliseconds(sample.timestamp), at: 14, statement: statement)
-            }
+        try insertSamples([sample])
+    }
+
+    public func insertSamples(_ samples: [TemperatureSample]) throws {
+        guard samples.isEmpty == false else {
+            return
         }
+
+        try withTransaction { database in
+            let statement = try preparedInsertSampleStatement(database: database)
+            for sample in samples {
+                sqlite3_reset(statement)
+                sqlite3_clear_bindings(statement)
+                bindSample(sample, to: statement)
+                guard sqlite3_step(statement) == SQLITE_DONE else {
+                    sqlite3_reset(statement)
+                    throw makeError(database: database, fallback: "SQLite step failed.")
+                }
+            }
+            sqlite3_reset(statement)
+        }
+    }
+
+    private func preparedInsertSampleStatement(database: OpaquePointer) throws -> OpaquePointer {
+        if let cachedInsertSampleStatement {
+            return cachedInsertSampleStatement
+        }
+
+        var statement: OpaquePointer?
+        try prepare(Self.insertSampleSQL, database: database, statement: &statement)
+        guard let statement else {
+            throw makeError(database: database, fallback: "SQLite statement missing.")
+        }
+        cachedInsertSampleStatement = statement
+        return statement
+    }
+
+    private func bindSample(_ sample: TemperatureSample, to statement: OpaquePointer) {
+        let timestampMs = milliseconds(sample.timestamp)
+        bindText(sample.id.uuidString, at: 1, statement: statement)
+        bindText(sample.sessionID.uuidString, at: 2, statement: statement)
+        bindInt64(timestampMs, at: 3, statement: statement)
+        bindText(sample.metricName, at: 4, statement: statement)
+        bindText(sample.domain.rawValue, at: 5, statement: statement)
+        bindText(sample.deviceID, at: 6, statement: statement)
+        bindText(sample.displayName, at: 7, statement: statement)
+        bindNullableDouble(sample.valueCelsius, at: 8, statement: statement)
+        bindText(sample.source.rawValue, at: 9, statement: statement)
+        bindText(sample.quality.rawValue, at: 10, statement: statement)
+        bindNullableText(sample.rawKey, at: 11, statement: statement)
+        bindNullableText(sample.errorCode, at: 12, statement: statement)
+        bindText(encodeAttributes(sample.attributes), at: 13, statement: statement)
+        bindInt64(timestampMs, at: 14, statement: statement)
     }
 
     public func insertCapability(_ capability: TemperatureCapability) throws {
@@ -310,7 +355,17 @@ public final class SQLiteSessionHistoryStore: SessionHistoryStore {
         }
 
         database = handle
+        try configurePragmas(database: handle)
         return handle
+    }
+
+    private func configurePragmas(database: OpaquePointer) throws {
+        try exec("PRAGMA journal_mode = WAL;", database: database)
+        try exec("PRAGMA synchronous = NORMAL;", database: database)
+        try exec("PRAGMA foreign_keys = ON;", database: database)
+        try exec("PRAGMA temp_store = MEMORY;", database: database)
+        try exec("PRAGMA cache_size = -2000;", database: database)
+        try exec("PRAGMA wal_autocheckpoint = 1000;", database: database)
     }
 
     private func exec(_ sql: String, database: OpaquePointer) throws {
@@ -536,7 +591,10 @@ public final class SQLiteSessionHistoryStore: SessionHistoryStore {
     }
 
     private func encodeAttributes(_ attributes: [String: String]) -> String {
-        guard let data = try? JSONEncoder().encode(attributes),
+        guard attributes.isEmpty == false else {
+            return "{}"
+        }
+        guard let data = try? jsonEncoder.encode(attributes),
               let text = String(data: data, encoding: .utf8) else {
             return "{}"
         }
@@ -544,10 +602,13 @@ public final class SQLiteSessionHistoryStore: SessionHistoryStore {
     }
 
     private func decodeAttributes(_ json: String?) -> [String: String] {
-        guard let json, let data = json.data(using: .utf8) else {
+        guard let json, json.isEmpty == false, json != "{}" else {
             return [:]
         }
-        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+        guard let data = json.data(using: .utf8) else {
+            return [:]
+        }
+        return (try? jsonDecoder.decode([String: String].self, from: data)) ?? [:]
     }
 
     private func milliseconds(_ date: Date) -> Int64 {

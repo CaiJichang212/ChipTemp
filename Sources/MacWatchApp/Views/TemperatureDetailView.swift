@@ -2,52 +2,154 @@ import MacWatchCore
 import SwiftUI
 
 struct TemperatureDetailView: View {
-    @EnvironmentObject private var runtime: MacWatchRuntime
+    private static let detailChartMaxPoints = 300
+
+    private let runtime: MacWatchRuntime
+    @ObservedObject private var settingsStore: AppSettingsViewStore
+    @ObservedObject private var historyStore: HistoryRevisionViewStore
 
     let descriptor: TemperatureMetricDescriptor
     @State private var selectedRange: TemperatureHistoryRange = .oneHour
     @State private var selectedMetricName: String
     @State private var hasAppliedDefaultRange = false
     @State private var series: TemperatureSeries?
+    @State private var loadedXDomain: ClosedRange<Date>?
 
-    init(descriptor: TemperatureMetricDescriptor) {
+    init(runtime: MacWatchRuntime, descriptor: TemperatureMetricDescriptor) {
+        self.runtime = runtime
+        self._settingsStore = ObservedObject(wrappedValue: runtime.settingsViewStore)
+        self._historyStore = ObservedObject(wrappedValue: runtime.historyViewStore)
         self.descriptor = descriptor
         _selectedMetricName = State(initialValue: descriptor.metricName)
     }
 
-    init(domain: TemperatureDomain) {
-        self.init(descriptor: TemperatureMetricCatalog.requiredMetric(for: domain))
+    init(runtime: MacWatchRuntime, domain: TemperatureDomain) {
+        self.init(runtime: runtime, descriptor: TemperatureMetricCatalog.requiredMetric(for: domain))
     }
 
     var body: some View {
-        let localizer = runtime.localizer
+        let localizer = settingsStore.localizer
+        let settings = settingsStore.settings
+        let chartTitle = descriptor.localizedTitle(localizer)
+        let chartFallbackText = localizer.string("detail.noHistoryInRange")
+
+        VStack(alignment: .leading, spacing: 14) {
+            TemperatureDetailLiveSection(
+                runtime: runtime,
+                liveStore: runtime.liveViewStore,
+                settings: settings,
+                localizer: localizer,
+                descriptor: descriptor,
+                selectedMetricName: $selectedMetricName,
+                selectedRange: $selectedRange,
+                series: series
+            )
+
+            TemperatureTrendView(
+                title: localizer.string("detail.trendTitle", chartTitle),
+                series: series,
+                fallbackText: chartFallbackText,
+                unit: settings.temperatureUnit,
+                localizer: localizer,
+                fillsAvailableHeight: true,
+                xDomain: loadedXDomain,
+                domain: descriptor.domain,
+                thermalLevel: resolvedSeriesThermalLevel(for: series)
+            )
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .navigationTitle(chartTitle)
+        .task {
+            guard hasAppliedDefaultRange == false else {
+                return
+            }
+            selectedRange = settingsStore.settings.defaultTrendRange
+            hasAppliedDefaultRange = true
+        }
+        .onChange(of: descriptor) { newDescriptor in
+            selectedMetricName = newDescriptor.metricName
+            series = nil
+            loadedXDomain = nil
+        }
+        .task(id: detailQueryKey) {
+            let expectedKey = detailQueryKey
+            let queryNow = Date()
+            let loaded = await runtime.loadSeries(
+                domain: descriptor.domain,
+                metricName: effectiveSelectedMetricName,
+                range: selectedRange,
+                maxPoints: Self.detailChartMaxPoints
+            )
+            guard Task.isCancelled == false, expectedKey == detailQueryKey else {
+                return
+            }
+            series = loaded
+            let anchorNow = max(queryNow, loaded?.samples.last?.timestamp ?? .distantPast)
+            loadedXDomain = TemperatureTrendAxisDomain.xDomain(
+                range: selectedRange,
+                sessionStartedAt: runtime.currentSession?.startedAt,
+                now: anchorNow
+            )
+        }
+    }
+
+    private func resolvedSeriesThermalLevel(for series: TemperatureSeries?) -> TemperatureThermalLevel? {
+        if let latestCelsius = series?.samples.last(where: { $0.quality == .valid && $0.valueCelsius != nil })?.valueCelsius {
+            return TemperatureThermalLevel.resolve(celsius: latestCelsius, domain: descriptor.domain)
+        }
+        return nil
+    }
+
+    private var detailQueryKey: DetailQueryKey {
+        DetailQueryKey(
+            sessionID: runtime.currentSession?.id,
+            domain: descriptor.domain,
+            metricName: effectiveSelectedMetricName,
+            range: selectedRange,
+            historyRevision: historyStore.revision(for: descriptor.domain)
+        )
+    }
+
+    private var effectiveSelectedMetricName: String {
+        descriptor.resolvedDetailMetricName(selectedMetricName)
+    }
+}
+
+private struct TemperatureDetailLiveSection: View {
+    let runtime: MacWatchRuntime
+    @ObservedObject var liveStore: LiveTemperatureViewStore
+    let settings: AppSettings
+    let localizer: AppLocalizer
+    let descriptor: TemperatureMetricDescriptor
+    @Binding var selectedMetricName: String
+    @Binding var selectedRange: TemperatureHistoryRange
+    let series: TemperatureSeries?
+
+    var body: some View {
+        let effectiveSelectedMetricName = descriptor.resolvedDetailMetricName(selectedMetricName)
         let fallback = TemperatureOverviewSnapshot(
-            liveState: runtime.liveState,
-            settings: runtime.settings,
+            liveState: liveStore.liveState,
+            settings: settings,
             localizer: localizer
         )
         .rows
         .first(where: { $0.domain == descriptor.domain })?
         .abnormalStatusText ?? localizer.string("status.waiting")
-        let referenceNow = max(runtime.liveState?.updatedAt ?? Date(), series?.samples.last?.timestamp ?? .distantPast)
+        let referenceNow = max(liveStore.liveState?.updatedAt ?? Date(), series?.samples.last?.timestamp ?? .distantPast)
         let snapshot = TemperatureDetailSnapshot(
             descriptor: descriptor,
             selectedMetricName: effectiveSelectedMetricName,
             series: series,
-            currentSample: runtime.liveState?.samplesByMetricName[effectiveSelectedMetricName],
-            currentCapability: runtime.liveState?.capabilitiesByDomain[descriptor.domain],
-            lastValidSample: runtime.liveState?.lastValidSamplesByMetricName[effectiveSelectedMetricName],
+            currentSample: liveStore.liveState?.samplesByMetricName[effectiveSelectedMetricName],
+            currentCapability: liveStore.liveState?.capabilitiesByDomain[descriptor.domain],
+            lastValidSample: liveStore.liveState?.lastValidSamplesByMetricName[effectiveSelectedMetricName],
             fallbackText: fallback,
-            settings: runtime.settings,
+            settings: settings,
             localizer: localizer,
             selectedRange: selectedRange,
             referenceNow: referenceNow,
             realtimeIntervalSeconds: Int(runtime.effectiveRealtimeInterval(for: descriptor.domain))
-        )
-        let chartXDomain = TemperatureTrendAxisDomain.xDomain(
-            range: selectedRange,
-            sessionStartedAt: runtime.currentSession?.startedAt,
-            now: referenceNow
         )
 
         VStack(alignment: .leading, spacing: 14) {
@@ -74,7 +176,8 @@ struct TemperatureDetailView: View {
                     if descriptor.detailMetricOptions.count > 1 {
                         Picker(localizer.string("detail.metric"), selection: $selectedMetricName) {
                             ForEach(descriptor.detailMetricOptions) { option in
-                                Text(localizedDetailOptionLabel(for: option.metricName, localizer: localizer)).tag(option.metricName)
+                                Text(descriptor.localizedDetailOptionLabel(for: option.metricName, localizer: localizer))
+                                    .tag(option.metricName)
                             }
                         }
                         .pickerStyle(.segmented)
@@ -85,7 +188,7 @@ struct TemperatureDetailView: View {
 
                     Picker(localizer.string("detail.range"), selection: $selectedRange) {
                         ForEach(TemperatureHistoryRange.allCases, id: \.self) { range in
-                            Text(rangeLabel(range, localizer: localizer)).tag(range)
+                            Text(localizer.shortRangeLabel(range)).tag(range)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -96,84 +199,19 @@ struct TemperatureDetailView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
 
-            statGrid(snapshot: snapshot)
-                .fixedSize(horizontal: false, vertical: true)
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(minimum: 150), spacing: 10), count: 3),
+                spacing: 10
+            ) {
+                ForEach(snapshot.statCards) { card in
+                    DetailStatCardView(card: card)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
 
             DetailMetaBarView(items: snapshot.metaItems)
-
-            TemperatureTrendView(
-                title: localizer.string("detail.trendTitle", snapshot.title),
-                series: series,
-                fallbackText: snapshot.trendFallbackText,
-                unit: runtime.settings.temperatureUnit,
-                localizer: localizer,
-                fillsAvailableHeight: true,
-                xDomain: chartXDomain,
-                domain: descriptor.domain,
-                thermalLevel: snapshot.chartThermalLevel
-            )
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .navigationTitle(descriptor.localizedTitle(localizer))
-        .task {
-            guard hasAppliedDefaultRange == false else {
-                return
-            }
-            selectedRange = runtime.settings.defaultTrendRange
-            hasAppliedDefaultRange = true
-        }
-        .onChange(of: descriptor) { newDescriptor in
-            selectedMetricName = newDescriptor.metricName
-            series = nil
-        }
-        .task(id: detailQueryKey) {
-            let expectedKey = detailQueryKey
-            let loaded = await runtime.loadSeries(
-                domain: descriptor.domain,
-                metricName: effectiveSelectedMetricName,
-                range: selectedRange,
-                maxPoints: 2_000
-            )
-            guard Task.isCancelled == false, expectedKey == detailQueryKey else {
-                return
-            }
-            series = loaded
-        }
-    }
-
-    private func statGrid(snapshot: TemperatureDetailSnapshot) -> some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(minimum: 150), spacing: 10), count: 3),
-            spacing: 10
-        ) {
-            ForEach(snapshot.statCards) { card in
-                DetailStatCardView(card: card)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func rangeLabel(_ range: TemperatureHistoryRange, localizer: AppLocalizer) -> String {
-        localizer.shortRangeLabel(range)
-    }
-
-    private var detailQueryKey: DetailQueryKey {
-        DetailQueryKey(
-            sessionID: runtime.currentSession?.id,
-            domain: descriptor.domain,
-            metricName: effectiveSelectedMetricName,
-            range: selectedRange,
-            historyRevision: runtime.historyRevision
-        )
-    }
-
-    private var effectiveSelectedMetricName: String {
-        descriptor.resolvedDetailMetricName(selectedMetricName)
-    }
-
-    private func localizedDetailOptionLabel(for metricName: String, localizer: AppLocalizer) -> String {
-        descriptor.localizedDetailOptionLabel(for: metricName, localizer: localizer)
     }
 }
 

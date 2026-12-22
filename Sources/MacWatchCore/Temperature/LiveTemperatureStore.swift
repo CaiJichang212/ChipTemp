@@ -18,6 +18,18 @@ public final actor LiveTemperatureStore {
     }
 
     public func apply(_ event: TemperatureSampleEvent) async -> LiveTemperatureState {
+        applyEvent(event)
+        return await currentState()
+    }
+
+    public func applyBatch(_ events: [TemperatureSampleEvent]) async -> LiveTemperatureState {
+        for event in events {
+            applyEvent(event)
+        }
+        return await currentState()
+    }
+
+    private func applyEvent(_ event: TemperatureSampleEvent) {
         switch event {
         case let .samples(samples, context):
             applySamples(samples, context: context)
@@ -32,8 +44,6 @@ public final actor LiveTemperatureStore {
             }
             state.updatedAt = event.startedAt
         }
-
-        return await currentState()
     }
 
     public func markStale(now: Date) async -> LiveTemperatureState {

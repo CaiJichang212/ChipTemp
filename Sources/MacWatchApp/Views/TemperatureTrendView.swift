@@ -28,7 +28,10 @@ struct TemperatureTrendView: View {
                 Spacer()
 
                 if let highlightedSample {
-                    let timeText = Self.timeFormatter(locale: localizer.locale).string(from: highlightedSample.timestamp)
+                    let timeText = TemperatureTimestampFormatter.shortTimeText(
+                        highlightedSample.timestamp,
+                        locale: localizer.locale
+                    )
                     if let valueCelsius = highlightedSample.valueCelsius {
                         let valueText = TemperatureFormatter.text(celsius: valueCelsius, unit: unit)
                         let hoverLevel = TemperatureThermalLevel.resolve(
@@ -56,8 +59,9 @@ struct TemperatureTrendView: View {
                             .foregroundStyle(.secondary)
                     }
                 } else if let xDomain {
-                    let formatter = Self.timeFormatter(locale: localizer.locale)
-                    Text("\(formatter.string(from: xDomain.lowerBound)) – \(formatter.string(from: xDomain.upperBound))")
+                    let lowerText = TemperatureTimestampFormatter.shortTimeText(xDomain.lowerBound, locale: localizer.locale)
+                    let upperText = TemperatureTimestampFormatter.shortTimeText(xDomain.upperBound, locale: localizer.locale)
+                    Text("\(lowerText) – \(upperText)")
                         .font(.system(size: 11.5, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -65,11 +69,36 @@ struct TemperatureTrendView: View {
             }
 
             if let series, validSamples(series).isEmpty == false {
+                let valid = validSamples(series)
+                let segments = TemperatureTrendSegments.renderSegments(for: series)
+                let yDomain = TemperatureTrendAxisDomain.yDomain(
+                    celsiusValues: valid.compactMap(\.valueCelsius),
+                    unit: unit
+                )
+                let lineColor = resolvedLineColor(for: series, validSamples: valid)
+                let resolvedDomain = domain ?? series.domain
+                let canvas = TemperatureTrendChartCanvas(
+                    segments: segments,
+                    validSamples: valid,
+                    yDomain: yDomain,
+                    xDomain: xDomain,
+                    unit: unit,
+                    lineColor: lineColor,
+                    colorScheme: colorScheme,
+                    domain: resolvedDomain,
+                    onHighlightChanged: { nextSample in
+                        if highlightedSample?.id != nextSample?.id {
+                            highlightedSample = nextSample
+                        }
+                    }
+                )
+                .equatable()
+
                 if fillsAvailableHeight {
-                    chartView(for: series)
+                    canvas
                         .frame(minHeight: 130, maxHeight: .infinity)
                 } else {
-                    chartView(for: series)
+                    canvas
                         .frame(height: chartHeight)
                 }
 
@@ -97,70 +126,89 @@ struct TemperatureTrendView: View {
         .temperatureCardSurface(cornerRadius: 10, style: .card)
     }
 
-    private func chartView(for series: TemperatureSeries) -> some View {
-        let yDomain = TemperatureTrendAxisDomain.yDomain(
-            celsiusValues: validSamples(series).compactMap(\.valueCelsius),
-            unit: unit
+    private func resolvedLineColor(
+        for series: TemperatureSeries,
+        validSamples: [TemperatureSample]
+    ) -> Color {
+        if let thermalLevel {
+            return TemperatureThermalPalette.color(for: thermalLevel, colorScheme: colorScheme)
+        }
+        if let latestCelsius = validSamples.last?.valueCelsius {
+            let level = TemperatureThermalLevel.resolve(
+                celsius: latestCelsius,
+                domain: domain ?? series.domain
+            )
+            return TemperatureThermalPalette.color(for: level, colorScheme: colorScheme)
+        }
+        return Color.accentColor
+    }
+
+    private func validSamples(_ series: TemperatureSeries) -> [TemperatureSample] {
+        series.samples.filter { $0.quality == .valid && $0.valueCelsius != nil }
+    }
+}
+
+private struct TemperatureTrendChartCanvas: View, Equatable {
+    private static let timeAxisLabel: String = "Time"
+    private static let baselineAxisLabel: String = "Baseline"
+    private static let temperatureAxisLabel: String = "Temperature"
+    private static let segmentSeriesLabel: String = "Segment"
+
+    let segments: [TemperatureTrendRenderSegment]
+    let validSamples: [TemperatureSample]
+    let yDomain: ClosedRange<Double>
+    let xDomain: ClosedRange<Date>?
+    let unit: TemperatureUnit
+    let lineColor: Color
+    let colorScheme: ColorScheme
+    let domain: TemperatureDomain
+    let onHighlightChanged: (TemperatureSample?) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.segments == rhs.segments
+            && lhs.yDomain == rhs.yDomain
+            && lhs.xDomain == rhs.xDomain
+            && lhs.unit == rhs.unit
+            && lhs.lineColor == rhs.lineColor
+            && lhs.colorScheme == rhs.colorScheme
+            && lhs.domain == rhs.domain
+    }
+
+    var body: some View {
+        let areaGradient = LinearGradient(
+            colors: [
+                lineColor.opacity(colorScheme == .dark ? 0.22 : 0.14),
+                lineColor.opacity(0.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
         )
-        let lineColor = resolvedLineColor(for: series)
-        return Chart {
-            ForEach(TemperatureTrendSegments.renderSegments(for: series)) { segment in
+
+        Chart {
+            ForEach(segments) { segment in
                 ForEach(segment.samples) { sample in
                     if let valueCelsius = sample.valueCelsius {
+                        let yValue = Self.chartValue(valueCelsius, unit: unit)
                         AreaMark(
-                            x: .value("Time", sample.timestamp),
-                            yStart: .value("Baseline", yDomain.lowerBound),
-                            yEnd: .value("Temperature", chartValue(valueCelsius)),
-                            series: .value("Segment", segment.id)
+                            x: .value(Self.timeAxisLabel, sample.timestamp),
+                            yStart: .value(Self.baselineAxisLabel, yDomain.lowerBound),
+                            yEnd: .value(Self.temperatureAxisLabel, yValue),
+                            series: .value(Self.segmentSeriesLabel, segment.id)
                         )
                         .interpolationMethod(.catmullRom)
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [
-                                    lineColor.opacity(colorScheme == .dark ? 0.22 : 0.14),
-                                    lineColor.opacity(0.0),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
+                        .foregroundStyle(areaGradient)
+                        .accessibilityHidden(true)
 
                         LineMark(
-                            x: .value("Time", sample.timestamp),
-                            y: .value("Temperature", chartValue(valueCelsius)),
-                            series: .value("Segment", segment.id)
+                            x: .value(Self.timeAxisLabel, sample.timestamp),
+                            y: .value(Self.temperatureAxisLabel, yValue),
+                            series: .value(Self.segmentSeriesLabel, segment.id)
                         )
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                         .foregroundStyle(lineColor)
                         .interpolationMethod(.catmullRom)
                     }
                 }
-            }
-
-            if let highlightedSample,
-               let valueCelsius = highlightedSample.valueCelsius {
-                let pointLevel = TemperatureThermalLevel.resolve(
-                    celsius: valueCelsius,
-                    domain: domain ?? series.domain
-                )
-                let pointColor = TemperatureThermalPalette.color(
-                    for: pointLevel,
-                    colorScheme: colorScheme
-                )
-                RuleMark(x: .value("Selected Time", highlightedSample.timestamp))
-                    .foregroundStyle(Color.primary.opacity(colorScheme == .dark ? 0.28 : 0.22))
-                PointMark(
-                    x: .value("Selected Time", highlightedSample.timestamp),
-                    y: .value("Selected Temperature", chartValue(valueCelsius))
-                )
-                .foregroundStyle(colorScheme == .dark ? Color.black.opacity(0.85) : Color.white.opacity(0.95))
-                .symbolSize(76)
-                PointMark(
-                    x: .value("Selected Time", highlightedSample.timestamp),
-                    y: .value("Selected Temperature", chartValue(valueCelsius))
-                )
-                .foregroundStyle(pointColor)
-                .symbolSize(44)
             }
         }
         .chartLegend(.hidden)
@@ -185,52 +233,18 @@ struct TemperatureTrendView: View {
             }
         }
         .chartOverlay { proxy in
-            GeometryReader { geometry in
-                Rectangle()
-                    .fill(.clear)
-                    .contentShape(Rectangle())
-                    .onContinuousHover { phase in
-                        switch phase {
-                        case let .active(location):
-                            let frame = geometry[proxy.plotAreaFrame]
-                            let relativeX = location.x - frame.origin.x
-                            guard relativeX >= 0,
-                                  relativeX <= proxy.plotAreaSize.width,
-                                  let date: Date = proxy.value(atX: relativeX) else {
-                                highlightedSample = nil
-                                return
-                            }
-                            highlightedSample = TemperatureTrendHoverResolver.nearestSample(
-                                to: date,
-                                in: validSamples(series)
-                            )
-                        case .ended:
-                            highlightedSample = nil
-                        }
-                    }
-            }
-        }
-    }
-
-    private func resolvedLineColor(for series: TemperatureSeries) -> Color {
-        if let thermalLevel {
-            return TemperatureThermalPalette.color(for: thermalLevel, colorScheme: colorScheme)
-        }
-        if let latestCelsius = validSamples(series).last?.valueCelsius {
-            let level = TemperatureThermalLevel.resolve(
-                celsius: latestCelsius,
-                domain: domain ?? series.domain
+            TemperatureTrendHoverOverlay(
+                proxy: proxy,
+                validSamples: validSamples,
+                unit: unit,
+                domain: domain,
+                colorScheme: colorScheme,
+                onHighlightChanged: onHighlightChanged
             )
-            return TemperatureThermalPalette.color(for: level, colorScheme: colorScheme)
         }
-        return Color.accentColor
     }
 
-    private func validSamples(_ series: TemperatureSeries) -> [TemperatureSample] {
-        series.samples.filter { $0.quality == .valid && $0.valueCelsius != nil }
-    }
-
-    private func chartValue(_ celsius: Double) -> Double {
+    static func chartValue(_ celsius: Double, unit: TemperatureUnit) -> Double {
         switch unit {
         case .celsius:
             return celsius
@@ -238,13 +252,83 @@ struct TemperatureTrendView: View {
             return celsius * 9 / 5 + 32
         }
     }
+}
 
-    private static func timeFormatter(locale: Locale) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeStyle = .short
-        formatter.dateStyle = .none
-        return formatter
+private struct TemperatureTrendHoverOverlay: View {
+    let proxy: ChartProxy
+    let validSamples: [TemperatureSample]
+    let unit: TemperatureUnit
+    let domain: TemperatureDomain
+    let colorScheme: ColorScheme
+    let onHighlightChanged: (TemperatureSample?) -> Void
+
+    @State private var hoveredSample: TemperatureSample?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let plotFrame = geometry[proxy.plotAreaFrame]
+
+            ZStack(alignment: .topLeading) {
+                if let hoveredSample,
+                   let valueCelsius = hoveredSample.valueCelsius,
+                   let plotX = proxy.position(forX: hoveredSample.timestamp),
+                   let plotY = proxy.position(forY: TemperatureTrendChartCanvas.chartValue(valueCelsius, unit: unit)) {
+                    let pointLevel = TemperatureThermalLevel.resolve(celsius: valueCelsius, domain: domain)
+                    let pointColor = TemperatureThermalPalette.color(for: pointLevel, colorScheme: colorScheme)
+                    let x = plotFrame.origin.x + plotX
+                    let y = plotFrame.origin.y + plotY
+
+                    Rectangle()
+                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.28 : 0.22))
+                        .frame(width: 1, height: plotFrame.height)
+                        .position(x: x, y: plotFrame.midY)
+                        .allowsHitTesting(false)
+
+                    Circle()
+                        .fill(colorScheme == .dark ? Color.black.opacity(0.85) : Color.white.opacity(0.95))
+                        .frame(width: 9, height: 9)
+                        .position(x: x, y: y)
+                        .allowsHitTesting(false)
+
+                    Circle()
+                        .fill(pointColor)
+                        .frame(width: 6.5, height: 6.5)
+                        .position(x: x, y: y)
+                        .allowsHitTesting(false)
+                }
+
+                Rectangle()
+                    .fill(.clear)
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case let .active(location):
+                            let relativeX = location.x - plotFrame.origin.x
+                            guard relativeX >= 0,
+                                  relativeX <= proxy.plotAreaSize.width,
+                                  let date: Date = proxy.value(atX: relativeX) else {
+                                updateHoveredSample(nil)
+                                return
+                            }
+                            let nearest = TemperatureTrendHoverResolver.nearestSample(
+                                to: date,
+                                in: validSamples
+                            )
+                            updateHoveredSample(nearest)
+                        case .ended:
+                            updateHoveredSample(nil)
+                        }
+                    }
+            }
+        }
+    }
+
+    private func updateHoveredSample(_ next: TemperatureSample?) {
+        guard hoveredSample?.id != next?.id else {
+            return
+        }
+        hoveredSample = next
+        onHighlightChanged(next)
     }
 }
 
@@ -273,7 +357,37 @@ struct TemperatureTrendRenderSegment: Identifiable, Equatable {
 
 enum TemperatureTrendHoverResolver {
     static func nearestSample(to timestamp: Date, in samples: [TemperatureSample]) -> TemperatureSample? {
-        samples.min(by: { lhs, rhs in
+        guard samples.isEmpty == false else {
+            return nil
+        }
+        guard samples.count > 1 else {
+            return samples[0]
+        }
+
+        // Fast O(log N) binary search for chronologically sorted series
+        if samples[0].timestamp <= samples[samples.count - 1].timestamp {
+            var low = 0
+            var high = samples.count - 1
+            while low < high {
+                let mid = (low + high) / 2
+                if samples[mid].timestamp < timestamp {
+                    low = mid + 1
+                } else {
+                    high = mid
+                }
+            }
+
+            if low == 0 {
+                return samples[0]
+            }
+            let prev = samples[low - 1]
+            let curr = samples[low]
+            let prevDelta = abs(prev.timestamp.timeIntervalSince(timestamp))
+            let currDelta = abs(curr.timestamp.timeIntervalSince(timestamp))
+            return prevDelta <= currDelta ? prev : curr
+        }
+
+        return samples.min(by: { lhs, rhs in
             abs(lhs.timestamp.timeIntervalSince(timestamp)) < abs(rhs.timestamp.timeIntervalSince(timestamp))
         })
     }

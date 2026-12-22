@@ -248,6 +248,63 @@ final class SessionHistoryStoreTests: XCTestCase {
         XCTAssertEqual(events.map(\.eventType), [TimelineEventType.historyCleared])
     }
 
+    func testInitializeEnablesWALModeAndBatchInsertsMonotonicSamples() throws {
+        let databaseURL = makeDatabaseURL()
+        let store = SQLiteSessionHistoryStore(databaseURL: databaseURL)
+        try store.initialize()
+
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(databaseURL.path, &db, SQLITE_OPEN_READONLY, nil), SQLITE_OK)
+        defer { sqlite3_close(db) }
+
+        var stmt: OpaquePointer?
+        XCTAssertEqual(sqlite3_prepare_v2(db, "PRAGMA journal_mode;", -1, &stmt, nil), SQLITE_OK)
+        defer { sqlite3_finalize(stmt) }
+        XCTAssertEqual(sqlite3_step(stmt), SQLITE_ROW)
+        let journalMode = String(cString: sqlite3_column_text(stmt, 0)).lowercased()
+        XCTAssertEqual(journalMode, "wal")
+
+        let session = MonitoringSession(id: UUID(), startedAt: Date(timeIntervalSince1970: 100))
+        try store.replaceWithNewSession(session)
+
+        let t1 = Date(timeIntervalSince1970: 110)
+        let t2 = Date(timeIntervalSince1970: 120)
+        let s1 = try TemperatureSample.makeValid(
+            sessionID: session.id,
+            timestamp: t1,
+            metricName: TemperatureMetricName.cpuHottest,
+            domain: .cpu,
+            deviceID: "cpu",
+            displayName: "CPU",
+            valueCelsius: 52,
+            source: .smc
+        )
+        let s2 = try TemperatureSample.makeValid(
+            sessionID: session.id,
+            timestamp: t2,
+            metricName: TemperatureMetricName.cpuHottest,
+            domain: .cpu,
+            deviceID: "cpu",
+            displayName: "CPU",
+            valueCelsius: 55,
+            source: .smc
+        )
+        XCTAssertLessThan(s1.id.uuidString, s2.id.uuidString)
+
+        try store.insertSamples([s1, s2])
+        let loaded = try store.samples(
+            matching: TemperatureQuery(
+                sessionID: session.id,
+                domains: [.cpu],
+                metricNames: [TemperatureMetricName.cpuHottest],
+                start: Date(timeIntervalSince1970: 100),
+                end: Date(timeIntervalSince1970: 130),
+                maxPoints: 50
+            )
+        )
+        XCTAssertEqual(loaded.map(\.id), [s1.id, s2.id])
+    }
+
     private func makeDatabaseURL() -> URL {
         FileManager.default.temporaryDirectory
             .appending(path: UUID().uuidString)

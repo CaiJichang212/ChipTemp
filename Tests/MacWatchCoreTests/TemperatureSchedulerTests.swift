@@ -527,6 +527,83 @@ final class TemperatureSchedulerTests: XCTestCase {
         XCTAssertEqual(events.sampleContextsByProbeID["sensor-ambient"]?.count, 1)
         XCTAssertEqual(events.sampleContextsByProbeID["sensor-enclosure"]?.count, 1)
     }
+
+    func testSchedulerKeepsGridPhaseAlignmentAndPublishesBatchPerTick() async {
+        let sessionID = UUID()
+        let cpuProbe = ManualTickProbe(
+            id: "cpu-primary",
+            domain: .cpu,
+            source: .smc,
+            defaultMetricName: TemperatureMetricName.cpuHottest
+        )
+        let systemProbe = ManualTickProbe(
+            id: "system-primary",
+            domain: .system,
+            source: .smc,
+            defaultMetricName: TemperatureMetricName.systemHottest
+        )
+        let probes: [any TemperatureProbe] = [cpuProbe, systemProbe]
+        let repository = InMemorySessionHistoryRepository()
+        let capabilityService = TemperatureCapabilityService(
+            probes: probes,
+            repository: repository,
+            clock: { Date() }
+        )
+
+        let bus = SampleBus()
+        let batchSizes = BatchSizeRecorder()
+        _ = await bus.subscribeBatch { events in
+            await batchSizes.record(events)
+        }
+
+        let clock = DeterministicClock(initial: Date(timeIntervalSince1970: 100))
+        let scheduler = TemperatureScheduler(
+            probes: probes,
+            capabilityService: capabilityService,
+            bus: bus,
+            clock: { clock.now() },
+            minimumTickInterval: 9999,
+            policyForDomain: { domain in
+                switch domain {
+                case .cpu:
+                    return TemperatureSamplingPolicy(realtimeInterval: 5, historyInterval: 10, minimumInterval: 5)
+                default:
+                    return TemperatureSamplingPolicy(realtimeInterval: 10, historyInterval: 30, minimumInterval: 10)
+                }
+            }
+        )
+
+        await scheduler.start(sessionID: sessionID)
+        // First tick at t=100 establishes grid origin: both probes run in 1 batch of 2 events
+        await scheduler.tick(at: Date(timeIntervalSince1970: 100))
+        // Simulate 0.4s execution delay on 5s tick (t=105.4): only cpu runs (batch of 1)
+        await scheduler.tick(at: Date(timeIntervalSince1970: 105.4))
+        // Next harmonic 10s tick at t=110.0: cpu deadline stayed anchored at 110.0 (not 110.4!),
+        // so both cpu and system fire together in 1 coalesced batch of 2 events
+        await scheduler.tick(at: Date(timeIntervalSince1970: 110.0))
+
+        let recordedSampleBatchCounts = await batchSizes.sampleBatchCounts()
+        XCTAssertEqual(recordedSampleBatchCounts, [2, 1, 2])
+    }
+}
+
+private actor BatchSizeRecorder {
+    private var counts: [Int] = []
+
+    func record(_ events: [TemperatureSampleEvent]) {
+        let sampleCount = events.reduce(into: 0) { partial, event in
+            if case .samples = event {
+                partial += 1
+            }
+        }
+        if sampleCount > 0 {
+            counts.append(sampleCount)
+        }
+    }
+
+    func sampleBatchCounts() -> [Int] {
+        counts
+    }
 }
 
 private final class ManualTickProbe: @unchecked Sendable, TemperatureProbe {

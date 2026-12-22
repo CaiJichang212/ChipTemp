@@ -3,18 +3,27 @@ import MacWatchCore
 import SwiftUI
 
 struct SettingsView: View {
-    @EnvironmentObject private var runtime: MacWatchRuntime
+    private let runtime: MacWatchRuntime
+    @ObservedObject private var settingsStore: AppSettingsViewStore
+    @ObservedObject private var historyStore: HistoryRevisionViewStore
     @State private var isShowingClearConfirmation = false
 
+    init(runtime: MacWatchRuntime) {
+        self.runtime = runtime
+        self._settingsStore = ObservedObject(wrappedValue: runtime.settingsViewStore)
+        self._historyStore = ObservedObject(wrappedValue: runtime.historyViewStore)
+    }
+
     var body: some View {
-        let localizer = runtime.localizer
+        let localizer = settingsStore.localizer
+        let settings = settingsStore.settings
 
         Form {
             Section(localizer.string("settings.general")) {
                     Toggle(
                         localizer.string("settings.launchMainWindowOnStart"),
                         isOn: Binding(
-                            get: { runtime.settings.launchMainWindowOnStart },
+                            get: { settings.launchMainWindowOnStart },
                             set: { value in
                                 runtime.updateSettings { $0.launchMainWindowOnStart = value }
                             }
@@ -24,7 +33,7 @@ struct SettingsView: View {
                     Picker(
                         localizer.string("settings.language"),
                         selection: Binding(
-                            get: { runtime.settings.language },
+                            get: { settings.language },
                             set: { value in
                                 runtime.updateSettings { $0.language = value }
                             }
@@ -38,7 +47,7 @@ struct SettingsView: View {
                     Picker(
                         localizer.string("settings.appearance"),
                         selection: Binding(
-                            get: { runtime.settings.appearance },
+                            get: { settings.appearance },
                             set: { value in
                                 runtime.updateSettings { $0.appearance = value }
                             }
@@ -54,7 +63,7 @@ struct SettingsView: View {
                     Picker(
                         localizer.string("settings.unit"),
                         selection: Binding(
-                            get: { runtime.settings.temperatureUnit },
+                            get: { settings.temperatureUnit },
                             set: { value in
                                 runtime.updateSettings { $0.temperatureUnit = value }
                             }
@@ -67,7 +76,7 @@ struct SettingsView: View {
                     Picker(
                         localizer.string("settings.refreshInterval"),
                         selection: Binding(
-                            get: { runtime.settings.refreshInterval },
+                            get: { settings.refreshInterval },
                             set: { value in
                                 runtime.updateSettings { $0.refreshInterval = value }
                             }
@@ -81,7 +90,7 @@ struct SettingsView: View {
                     Picker(
                         localizer.string("settings.defaultTrendRange"),
                         selection: Binding(
-                            get: { runtime.settings.defaultTrendRange },
+                            get: { settings.defaultTrendRange },
                             set: { value in
                                 runtime.updateSettings { $0.defaultTrendRange = value }
                             }
@@ -96,7 +105,7 @@ struct SettingsView: View {
                     Picker(
                         localizer.string("settings.menuBarMetric"),
                         selection: Binding(
-                            get: { runtime.settings.menuBarDisplayMetric },
+                            get: { settings.menuBarDisplayMetric },
                             set: { value in
                                 runtime.updateSettings { $0.menuBarDisplayMetric = value }
                             }
@@ -115,7 +124,7 @@ struct SettingsView: View {
                         isShowingClearConfirmation = true
                     }
 
-                if let historyErrorMessage = runtime.historyErrorMessage {
+                if let historyErrorMessage = historyStore.historyErrorMessage {
                     Text(historyErrorMessage)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -144,15 +153,17 @@ private struct SettingsFormScrollBarDisabler: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: ScrollBarDisablingView, context: Context) {
-        nsView.disableScrollBars()
-        DispatchQueue.main.async { [weak nsView] in
-            nsView?.disableScrollBars()
-        }
     }
 
     final class ScrollBarDisablingView: NSView {
+        private var didConfigureWindow = false
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            guard window != nil, didConfigureWindow == false else {
+                return
+            }
+            didConfigureWindow = true
             disableScrollBars()
             DispatchQueue.main.async { [weak self] in
                 self?.disableScrollBars()

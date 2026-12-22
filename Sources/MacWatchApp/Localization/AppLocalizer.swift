@@ -182,7 +182,9 @@ struct AppLocalizer: Equatable {
         }
     }
 
-    private static func resourceBundle() -> Bundle {
+    private static let bundleCacheLock = NSLock()
+    private static var cachedBundlesByLocalization: [String: Bundle] = [:]
+    private static let cachedResourceBundle: Bundle = {
         let bundleName = "MacWatch_MacWatchApp.bundle"
         let candidates: [URL?] = [
             Bundle.main.resourceURL?.appendingPathComponent(bundleName),
@@ -194,40 +196,55 @@ struct AppLocalizer: Equatable {
             }
         }
         return .module
-    }
+    }()
 
     private static func bundle(localization: String) -> Bundle {
-        let resourceBundle = Self.resourceBundle()
-        let expectedDirectoryName = "\(localization).lproj"
-        guard let path = resourceBundle.paths(forResourcesOfType: "lproj", inDirectory: nil).first(where: {
-            URL(fileURLWithPath: $0).lastPathComponent.compare(
-                expectedDirectoryName,
-                options: [.caseInsensitive]
-            ) == .orderedSame
-        }),
-              let bundle = Bundle(path: path) else {
-            return resourceBundle
+        let key = localization.lowercased()
+        return bundleCacheLock.withLock {
+            if let cached = cachedBundlesByLocalization[key] {
+                return cached
+            }
+
+            let resourceBundle = Self.cachedResourceBundle
+            let expectedDirectoryName = "\(localization).lproj"
+            let resolved: Bundle
+            if let path = resourceBundle.paths(forResourcesOfType: "lproj", inDirectory: nil).first(where: {
+                URL(fileURLWithPath: $0).lastPathComponent.compare(
+                    expectedDirectoryName,
+                    options: [.caseInsensitive]
+                ) == .orderedSame
+            }),
+               let bundle = Bundle(path: path) {
+                resolved = bundle
+            } else {
+                resolved = resourceBundle
+            }
+            cachedBundlesByLocalization[key] = resolved
+            return resolved
         }
-        return bundle
     }
 }
 
 extension MacWatchRuntime {
     var localizer: AppLocalizer {
-        AppLocalizer.resolve(language: settings.language)
+        settingsViewStore.localizer
     }
 }
 
 struct RuntimeLocalizedRoot<Content: View>: View {
-    @EnvironmentObject private var runtime: MacWatchRuntime
+    @ObservedObject private var settingsStore: AppSettingsViewStore
 
     private let content: Content
 
-    init(@ViewBuilder content: () -> Content) {
+    init(
+        settingsStore: AppSettingsViewStore,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.settingsStore = settingsStore
         self.content = content()
     }
 
     var body: some View {
-        content.environment(\.locale, runtime.localizer.locale)
+        content.environment(\.locale, settingsStore.localizer.locale)
     }
 }

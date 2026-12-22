@@ -173,4 +173,47 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertNil(settingsWindow.appearance)
         XCTAssertNil(NSApp.appearance)
     }
+
+    @MainActor
+    func testClosingMainAndSettingsWindowsUnmountsHostingControllersAndRemountsOnReopen() async throws {
+        let appDelegate = AppDelegate(
+            sessionHistoryRepository: InMemorySessionHistoryRepository(),
+            shouldSetupMenuBarOnLaunch: false,
+            shouldRegisterObserversOnLaunch: false,
+            shouldStartRuntimeOnLaunch: false,
+            shouldOpenMainWindowOnLaunch: false
+        )
+        appDelegate.runtime.updateSettings { $0.language = .english }
+
+        appDelegate.applicationDidFinishLaunching(
+            Notification(name: NSApplication.didFinishLaunchingNotification)
+        )
+
+        WindowCommandCenter.shared.openMainWindow(route: .dashboard)
+        let settingsItem = try XCTUnwrap(NSApp.mainMenu?.items.first?.submenu?.item(at: 0))
+        NSApp.sendAction(settingsItem.action!, to: settingsItem.target, from: nil)
+
+        let mainWindow = try XCTUnwrap(
+            NSApp.windows.first(where: { $0.title == appDelegate.runtime.localizer.string("window.main.title") })
+        )
+        let settingsWindow = try XCTUnwrap(
+            NSApp.windows.first(where: { $0.title == appDelegate.runtime.localizer.string("window.settings.title") })
+        )
+        XCTAssertNotNil(mainWindow.contentViewController)
+        XCTAssertNotNil(settingsWindow.contentViewController)
+
+        mainWindow.performClose(nil)
+        settingsWindow.performClose(nil)
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        XCTAssertNil(mainWindow.contentViewController)
+        XCTAssertNil(settingsWindow.contentViewController)
+
+        WindowCommandCenter.shared.openMainWindow(route: .detail(.cpu))
+        NSApp.sendAction(settingsItem.action!, to: settingsItem.target, from: nil)
+
+        XCTAssertNotNil(mainWindow.contentViewController)
+        XCTAssertNotNil(settingsWindow.contentViewController)
+        XCTAssertEqual(WindowCommandCenter.shared.currentRoute, .detail(.cpu))
+    }
 }

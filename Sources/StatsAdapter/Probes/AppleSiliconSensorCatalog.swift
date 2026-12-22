@@ -111,6 +111,45 @@ public struct AppleSiliconSensorCatalog: Sendable {
         Self.statsSystemSMCKeys
     }
 
+    public func candidateTemperatureSMCKeys(for platform: ApplePlatform) -> [String] {
+        Self.candidateKeysByPlatform[platform] ?? []
+    }
+
+    public func smcClassification(
+        forRawKey rawKey: String,
+        platform: ApplePlatform
+    ) -> (domain: TemperatureDomain, averageCandidate: Bool)? {
+        if Self.cpuKeySetsByPlatform[platform]?.contains(rawKey) == true {
+            return (.cpu, true)
+        }
+        if Self.gpuKeySetsByPlatform[platform]?.contains(rawKey) == true {
+            return (.gpu, true)
+        }
+        if smcSSDKeySet.contains(rawKey) {
+            return (.ssd, false)
+        }
+        if smcBatteryKeySet.contains(rawKey) {
+            return (.battery, false)
+        }
+        if Self.statsSystemSMCKeySet.contains(rawKey) {
+            return (.system, false)
+        }
+        return nil
+    }
+
+    public func cpuRawKeyPriority(_ rawKey: String, platform: ApplePlatform) -> Int {
+        if let index = Self.cpuKeyPriorityByPlatform[platform]?[rawKey] {
+            return index
+        }
+        if rawKey.hasPrefix("pACC MTR Temp Sensor") {
+            return 10_000 + (sensorIndex(in: rawKey) ?? 0)
+        }
+        if rawKey.hasPrefix("eACC MTR Temp Sensor") {
+            return 20_000 + (sensorIndex(in: rawKey) ?? 0)
+        }
+        return 30_000
+    }
+
     public func isStatsTemperatureSMCKey(_ rawKey: String) -> Bool {
         smcCPUKeySet.contains(rawKey)
             || smcGPUKeySet.contains(rawKey)
@@ -202,6 +241,42 @@ public struct AppleSiliconSensorCatalog: Sendable {
         ])).sorted()
     }()
     private static let statsSystemSMCKeySet: Set<String> = Set(statsSystemSMCKeys)
+
+    private static let cpuKeySetsByPlatform: [ApplePlatform: Set<String>] = {
+        let catalog = AppleSiliconSensorCatalog()
+        return Dictionary(uniqueKeysWithValues: ApplePlatform.allCases.map { platform in
+            (platform, Set(catalog.smcCPUKeys(for: platform)))
+        })
+    }()
+
+    private static let gpuKeySetsByPlatform: [ApplePlatform: Set<String>] = {
+        let catalog = AppleSiliconSensorCatalog()
+        return Dictionary(uniqueKeysWithValues: ApplePlatform.allCases.map { platform in
+            (platform, Set(catalog.smcGPUKeys(for: platform)))
+        })
+    }()
+
+    private static let cpuKeyPriorityByPlatform: [ApplePlatform: [String: Int]] = {
+        let catalog = AppleSiliconSensorCatalog()
+        return Dictionary(uniqueKeysWithValues: ApplePlatform.allCases.map { platform in
+            let pairs = catalog.smcCPUKeys(for: platform).enumerated().map { ($0.element, $0.offset) }
+            return (platform, Dictionary(uniqueKeysWithValues: pairs))
+        })
+    }()
+
+    private static let candidateKeysByPlatform: [ApplePlatform: [String]] = {
+        let catalog = AppleSiliconSensorCatalog()
+        return Dictionary(uniqueKeysWithValues: ApplePlatform.allCases.map { platform in
+            let combined = Set(
+                catalog.smcCPUKeys(for: platform)
+                    + catalog.smcGPUKeys(for: platform)
+                    + catalog.smcSSDKeys()
+                    + catalog.smcBatteryKeys()
+                    + catalog.smcSystemKeys()
+            )
+            return (platform, combined.sorted())
+        })
+    }()
 
     private var smcSystemKeySet: Set<String> {
         Self.statsSystemSMCKeySet

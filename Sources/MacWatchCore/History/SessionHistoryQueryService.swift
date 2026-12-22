@@ -59,36 +59,28 @@ public struct SessionHistoryQueryService: Sendable {
             throw TemperatureModelError.invalidQuery
         }
 
-        let filteredSamples = samples
-            .filter { sample in
-                sample.sessionID == sessionID &&
-                sample.domain == domain &&
-                sample.metricName == metricName &&
-                sample.timestamp >= start &&
-                sample.timestamp <= end
-            }
-            .sorted { lhs, rhs in
-                if lhs.timestamp == rhs.timestamp {
-                    return lhs.id.uuidString < rhs.id.uuidString
-                }
-                return lhs.timestamp < rhs.timestamp
-            }
+        let matchingSamples = samples.filter { sample in
+            sample.sessionID == sessionID &&
+            sample.domain == domain &&
+            sample.metricName == metricName &&
+            sample.timestamp >= start &&
+            sample.timestamp <= end
+        }
+        let filteredSamples = Self.isSamplesOrdered(matchingSamples)
+            ? matchingSamples
+            : matchingSamples.sorted(by: Self.sampleOrder)
 
-        let filteredGaps = timelineEvents
-            .filter { event in
-                event.sessionID == sessionID &&
-                event.eventType != .historyCleared &&
-                overlaps(event: event, start: start, end: end) &&
-                (event.domain == nil || event.domain == domain) &&
-                (event.metricName == nil || event.metricName == metricName) &&
-                isGapEvent(event)
-            }
-            .sorted { lhs, rhs in
-                if lhs.startedAt == rhs.startedAt {
-                    return lhs.id.uuidString < rhs.id.uuidString
-                }
-                return lhs.startedAt < rhs.startedAt
-            }
+        let matchingGaps = timelineEvents.filter { event in
+            event.sessionID == sessionID &&
+            event.eventType != .historyCleared &&
+            overlaps(event: event, start: start, end: end) &&
+            (event.domain == nil || event.domain == domain) &&
+            (event.metricName == nil || event.metricName == metricName) &&
+            isGapEvent(event)
+        }
+        let filteredGaps = Self.isGapsOrdered(matchingGaps)
+            ? matchingGaps
+            : matchingGaps.sorted(by: Self.gapOrder)
 
         let statistics = TemperatureSeriesStatistics.compute(samples: filteredSamples)
         let reducedSamples = downsampler.reduce(samples: filteredSamples, gaps: filteredGaps, maxPoints: maxPoints)
@@ -121,5 +113,49 @@ public struct SessionHistoryQueryService: Sendable {
              .historyWriteFailed:
             return true
         }
+    }
+
+    private static func sampleOrder(_ lhs: TemperatureSample, _ rhs: TemperatureSample) -> Bool {
+        if lhs.timestamp == rhs.timestamp {
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        return lhs.timestamp < rhs.timestamp
+    }
+
+    private static func isSamplesOrdered(_ samples: [TemperatureSample]) -> Bool {
+        guard samples.count > 1 else { return true }
+        for index in 1..<samples.count {
+            let previous = samples[index - 1]
+            let current = samples[index]
+            if previous.timestamp > current.timestamp {
+                return false
+            }
+            if previous.timestamp == current.timestamp && previous.id.uuidString > current.id.uuidString {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func gapOrder(_ lhs: TimelineEvent, _ rhs: TimelineEvent) -> Bool {
+        if lhs.startedAt == rhs.startedAt {
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        return lhs.startedAt < rhs.startedAt
+    }
+
+    private static func isGapsOrdered(_ gaps: [TimelineEvent]) -> Bool {
+        guard gaps.count > 1 else { return true }
+        for index in 1..<gaps.count {
+            let previous = gaps[index - 1]
+            let current = gaps[index]
+            if previous.startedAt > current.startedAt {
+                return false
+            }
+            if previous.startedAt == current.startedAt && previous.id.uuidString > current.id.uuidString {
+                return false
+            }
+        }
+        return true
     }
 }

@@ -111,7 +111,13 @@ public struct CPUTemperatureProbe: TemperatureProbe {
             )
         }
 
-        let rawKeys = chosenReadings.sorted(by: isPreferredRawKey(lhs:rhs:)).map(\.rawKey).joined(separator: ",")
+        let platform = snapshot.detectedPlatform ?? platformDetector.detect() ?? .intel
+        let rawKeys = chosenReadings
+            .sorted { lhs, rhs in
+                isPreferredRawKey(lhs: lhs, rhs: rhs, platform: platform)
+            }
+            .map(\.rawKey)
+            .joined(separator: ",")
         let average = chosenReadings.map(\.valueCelsius).reduce(0, +) / Double(chosenReadings.count)
         let sourceSet = Self.sourceSet(from: chosenReadings)
         return [
@@ -255,35 +261,14 @@ public struct CPUTemperatureProbe: TemperatureProbe {
 
     private func isPreferredRawKey(
         lhs: StatsTemperatureSensorReading,
-        rhs: StatsTemperatureSensorReading
+        rhs: StatsTemperatureSensorReading,
+        platform: ApplePlatform
     ) -> Bool {
-        let leftPriority = rawKeyPriority(lhs.rawKey)
-        let rightPriority = rawKeyPriority(rhs.rawKey)
+        let leftPriority = catalog.cpuRawKeyPriority(lhs.rawKey, platform: platform)
+        let rightPriority = catalog.cpuRawKeyPriority(rhs.rawKey, platform: platform)
         if leftPriority == rightPriority {
             return lhs.rawKey < rhs.rawKey
         }
         return leftPriority < rightPriority
-    }
-
-    private func rawKeyPriority(_ rawKey: String) -> Int {
-        let platform = platformDetector.detect() ?? .intel
-        if let index = catalog.smcCPUKeys(for: platform).firstIndex(of: rawKey) {
-            return index
-        }
-        if rawKey.hasPrefix("pACC MTR Temp Sensor") {
-            return 10_000 + (sensorIndex(in: rawKey) ?? 0)
-        }
-        if rawKey.hasPrefix("eACC MTR Temp Sensor") {
-            return 20_000 + (sensorIndex(in: rawKey) ?? 0)
-        }
-        return 30_000
-    }
-
-    private func sensorIndex(in rawKey: String) -> Int? {
-        let digits = rawKey.reversed().prefix { $0.isNumber }.reversed()
-        guard digits.isEmpty == false else {
-            return nil
-        }
-        return Int(String(digits))
     }
 }

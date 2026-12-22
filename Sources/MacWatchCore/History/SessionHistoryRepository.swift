@@ -5,6 +5,7 @@ public protocol SessionHistoryRepository: AnyObject {
     func currentSession() throws -> MonitoringSession?
     func endSession(id: UUID, endedAt: Date) throws
     func insertSample(_ sample: TemperatureSample) throws
+    func insertSamples(_ samples: [TemperatureSample]) throws
     func insertCapability(_ capability: TemperatureCapability) throws
     func insertTimelineEvent(_ event: TimelineEvent) throws
     func updateTimelineEvent(id: UUID, endedAt: Date) throws
@@ -19,4 +20,12 @@ public protocol SessionHistoryRepository: AnyObject {
         maxPoints: Int
     ) throws -> TemperatureSeries
     func clearCurrentSessionHistory(at clearedAt: Date) throws
+}
+
+public extension SessionHistoryRepository {
+    func insertSamples(_ samples: [TemperatureSample]) throws {
+        for sample in samples {
+            try insertSample(sample)
+        }
+    }
 }

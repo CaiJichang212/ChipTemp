@@ -78,6 +78,89 @@ struct StatsAdapterTemperatureProbeProvider: MacWatchTemperatureProbeProviding {
 }
 
 @MainActor
+final class LiveTemperatureViewStore: ObservableObject {
+    @Published private(set) var liveState: LiveTemperatureState?
+
+    func update(_ state: LiveTemperatureState?) {
+        guard liveState != state else {
+            return
+        }
+        liveState = state
+    }
+}
+
+@MainActor
+final class AppSettingsViewStore: ObservableObject {
+    @Published private(set) var settings: AppSettings
+    @Published private(set) var localizer: AppLocalizer
+    @Published private(set) var shouldShowFirstRunGuide: Bool
+
+    init(settings: AppSettings, shouldShowFirstRunGuide: Bool) {
+        self.settings = settings
+        self.localizer = AppLocalizer.resolve(language: settings.language)
+        self.shouldShowFirstRunGuide = shouldShowFirstRunGuide
+    }
+
+    func update(settings newSettings: AppSettings) {
+        let languageChanged = settings.language != newSettings.language
+        if settings != newSettings {
+            settings = newSettings
+        }
+        if languageChanged {
+            localizer = AppLocalizer.resolve(language: newSettings.language)
+        }
+    }
+
+    func update(shouldShowFirstRunGuide newValue: Bool) {
+        guard shouldShowFirstRunGuide != newValue else {
+            return
+        }
+        shouldShowFirstRunGuide = newValue
+    }
+}
+
+@MainActor
+final class HistoryRevisionViewStore: ObservableObject {
+    @Published private(set) var globalRevision: Int = 0
+    @Published private(set) var revisionsByDomain: [TemperatureDomain: Int] = [:]
+    @Published private(set) var historyErrorMessage: String?
+
+    func revision(for domain: TemperatureDomain) -> Int {
+        revisionsByDomain[domain, default: 0]
+    }
+
+    func recordWrite(domains: Set<TemperatureDomain>) {
+        guard domains.isEmpty == false else {
+            return
+        }
+        globalRevision += 1
+        for domain in domains {
+            revisionsByDomain[domain, default: 0] += 1
+        }
+        if historyErrorMessage != nil {
+            historyErrorMessage = nil
+        }
+    }
+
+    func recordClearAll() {
+        globalRevision += 1
+        for domain in TemperatureDomain.allCases {
+            revisionsByDomain[domain, default: 0] += 1
+        }
+        if historyErrorMessage != nil {
+            historyErrorMessage = nil
+        }
+    }
+
+    func recordError(_ message: String?) {
+        guard historyErrorMessage != message else {
+            return
+        }
+        historyErrorMessage = message
+    }
+}
+
+@MainActor
 final class MacWatchRuntime: ObservableObject {
     @Published private(set) var currentSession: MonitoringSession?
     @Published private(set) var liveState: LiveTemperatureState?
@@ -86,6 +169,10 @@ final class MacWatchRuntime: ObservableObject {
     let firstRunGuideContext: FirstRunGuideContext
     @Published private(set) var historyRevision: Int = 0
     @Published private(set) var historyErrorMessage: String?
+
+    let liveViewStore: LiveTemperatureViewStore
+    let settingsViewStore: AppSettingsViewStore
+    let historyViewStore: HistoryRevisionViewStore
 
     var stateDidChange: ((LiveTemperatureState?) -> Void)?
     var settingsDidChange: ((AppSettings) -> Void)?
@@ -127,13 +214,21 @@ final class MacWatchRuntime: ObservableObject {
         self.schedulerBuilder = schedulerBuilder
         self.seriesQueryExecutor = TemperatureSeriesQueryExecutor(repository: sessionHistoryRepository)
         self.clock = clock
-        self.settings = initialSettings ?? settingsStore.load()
+        let resolvedSettings = initialSettings ?? settingsStore.load()
+        let resolvedFirstRunGuide = forceShowFirstRunGuide
+            ?? firstRunGuideStateStore.shouldShowFirstRunGuide()
+        self.settings = resolvedSettings
         self.fastSampleIntervalOverride = fastSampleInterval
         self.slowSampleIntervalOverride = slowSampleInterval
         self.firstRunGuideStateStore = firstRunGuideStateStore
-        self.shouldShowFirstRunGuide = forceShowFirstRunGuide
-            ?? firstRunGuideStateStore.shouldShowFirstRunGuide()
+        self.shouldShowFirstRunGuide = resolvedFirstRunGuide
         self.firstRunGuideContext = FirstRunGuideContext.detect()
+        self.liveViewStore = LiveTemperatureViewStore()
+        self.settingsViewStore = AppSettingsViewStore(
+            settings: resolvedSettings,
+            shouldShowFirstRunGuide: resolvedFirstRunGuide
+        )
+        self.historyViewStore = HistoryRevisionViewStore()
         self.historyWriter = SessionHistoryWriter(repository: sessionHistoryRepository)
         self.invalidateTemperatureSnapshots = probeProvider.invalidateTemperatureSnapshots
 
@@ -154,6 +249,7 @@ final class MacWatchRuntime: ObservableObject {
 
     func dismissFirstRunGuide() {
         shouldShowFirstRunGuide = false
+        settingsViewStore.update(shouldShowFirstRunGuide: false)
         firstRunGuideStateStore.markFirstRunGuideCompleted()
     }
 
@@ -260,8 +356,10 @@ final class MacWatchRuntime: ObservableObject {
             try repository.clearCurrentSessionHistory(at: clock())
             historyRevision += 1
             historyErrorMessage = nil
+            historyViewStore.recordClearAll()
         } catch {
             historyErrorMessage = error.localizedDescription
+            historyViewStore.recordError(error.localizedDescription)
             assertionFailure("Failed to clear session history: \(error)")
         }
     }
@@ -276,6 +374,7 @@ final class MacWatchRuntime: ObservableObject {
 
         let previousRefreshInterval = settings.refreshInterval
         settings = updatedSettings
+        settingsViewStore.update(settings: updatedSettings)
         settingsStore.save(updatedSettings)
         settingsDidChange?(updatedSettings)
 
@@ -287,6 +386,7 @@ final class MacWatchRuntime: ObservableObject {
     func applyRefreshInterval(_ interval: RefreshInterval) {
         if settings.refreshInterval != interval {
             settings.refreshInterval = interval
+            settingsViewStore.update(settings: settings)
             settingsStore.save(settings)
             settingsDidChange?(settings)
         }
@@ -307,46 +407,68 @@ final class MacWatchRuntime: ObservableObject {
             return
         }
         didSubscribe = true
-        _ = await bus.subscribe { [weak self] event in
-            await self?.handleBusEvent(event)
+        _ = await bus.subscribeBatch { [weak self] events in
+            await self?.handleBusBatch(events)
         }
     }
 
-    private func handleBusEvent(_ event: TemperatureSampleEvent) async {
-        let state = await liveTemperatureStore.apply(event)
-        apply(state: state)
-
-        switch event {
-        case let .samples(samples, context) where context.shouldWriteHistory:
-            apply(historyWriteResult: await historyWriter.writeSamples(samples, context: context))
-        case .samples:
-            return
-        case let .gap(event):
-            apply(historyWriteResult: await historyWriter.writeTimelineEvent(event))
-        case .capabilities:
+    private func handleBusBatch(_ events: [TemperatureSampleEvent]) async {
+        guard events.isEmpty == false else {
             return
         }
+
+        let state = await liveTemperatureStore.applyBatch(events)
+        apply(state: state)
+
+        var sampleBatches: [(samples: [TemperatureSample], context: SampleContext)] = []
+        var gapEvents: [TimelineEvent] = []
+        for event in events {
+            switch event {
+            case let .samples(samples, context) where context.shouldWriteHistory:
+                sampleBatches.append((samples: samples, context: context))
+            case .samples, .capabilities:
+                continue
+            case let .gap(timelineEvent):
+                gapEvents.append(timelineEvent)
+            }
+        }
+
+        guard sampleBatches.isEmpty == false || gapEvents.isEmpty == false else {
+            return
+        }
+
+        let result = await historyWriter.writeTickBatch(
+            sampleBatches: sampleBatches,
+            gapEvents: gapEvents
+        )
+        apply(historyWriteResult: result)
     }
 
     private func apply(historyWriteResult: SessionHistoryWriteResult) {
         if historyWriteResult.didWriteHistory {
             historyRevision += 1
             historyErrorMessage = nil
+            let domains = historyWriteResult.writtenDomains.isEmpty
+                ? Set(TemperatureDomain.allCases)
+                : historyWriteResult.writtenDomains
+            historyViewStore.recordWrite(domains: domains)
         } else if let errorMessage = historyWriteResult.errorMessage {
             historyErrorMessage = errorMessage
+            historyViewStore.recordError(errorMessage)
         }
     }
 
     private func apply(state: LiveTemperatureState) {
         liveState = state
+        liveViewStore.update(state)
         stateDidChange?(state)
     }
 
     private func makeScheduler() -> any TemperatureScheduling {
-        let minimumTickInterval = max(
-            0.005,
-            probes.map { effectiveSamplingPolicy(for: $0.domain).realtimeInterval }.min().map { $0 / 2 } ?? 2.5
-        )
+        let minRealtimeInterval = probes
+            .map { effectiveSamplingPolicy(for: $0.domain).realtimeInterval }
+            .min() ?? 5.0
+        let minimumTickInterval = max(0.005, min(0.05, minRealtimeInterval / 2))
 
         return schedulerBuilder.makeScheduler(
             probes: probes,

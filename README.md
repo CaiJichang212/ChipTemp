@@ -163,7 +163,7 @@ git submodule update --init --recursive
 | :--- | :--- |
 | `./scripts/build.sh` | 执行 `swift build` |
 | `./scripts/test.sh` | 执行 `swift test` 并运行 `./scripts/verify_stats_boundary.sh` |
-| `./scripts/run.sh` | 打包并打开调试版 `dist/ChipTemp.app` |
+| `./scripts/run.sh` | 打包并打开优化版 `dist/ChipTemp.app`（默认 release，支持 `--configuration debug`） |
 | `./scripts/package_app.sh` | 生成 `dist/ChipTemp.app`（默认 debug，支持 `--configuration release`、`--skip-build`、`--binary`、`--output`） |
 | `./scripts/probe_temperature_once.sh` | 执行一次真实温度探测并输出 JSON Lines |
 | `./scripts/run_stage7_acceptance.sh` | 运行阶段 7 验收并生成 `dist/stage7-summary.json` |

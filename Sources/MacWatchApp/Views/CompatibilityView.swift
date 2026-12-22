@@ -4,14 +4,26 @@ import SwiftUI
 
 struct CompatibilityView: View {
     @Environment(\.colorScheme) private var colorScheme
-    @EnvironmentObject private var runtime: MacWatchRuntime
+    private let runtime: MacWatchRuntime
+    @ObservedObject private var liveStore: LiveTemperatureViewStore
+    @ObservedObject private var settingsStore: AppSettingsViewStore
 
-    var onSelectMetric: ((TemperatureDomain) -> Void)? = nil
+    let onSelectMetric: ((TemperatureDomain) -> Void)?
+
+    init(
+        runtime: MacWatchRuntime,
+        onSelectMetric: ((TemperatureDomain) -> Void)? = nil
+    ) {
+        self.runtime = runtime
+        self._liveStore = ObservedObject(wrappedValue: runtime.liveViewStore)
+        self._settingsStore = ObservedObject(wrappedValue: runtime.settingsViewStore)
+        self.onSelectMetric = onSelectMetric
+    }
 
     var body: some View {
-        let localizer = runtime.localizer
+        let localizer = settingsStore.localizer
         let snapshot = CompatibilitySnapshot(
-            liveState: runtime.liveState,
+            liveState: liveStore.liveState,
             localizer: localizer,
             deviceContext: runtime.firstRunGuideContext
         )

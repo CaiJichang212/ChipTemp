@@ -265,63 +265,112 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.title = localizer.string("window.settings.title")
     }
 
+    private static let mainWindowContentSize = NSSize(width: 780, height: 612)
+    private static let settingsWindowContentSize = NSSize(width: 560, height: 496)
+
     private func showMainWindow() {
         if let mainWindow {
+            if mainWindow.contentViewController == nil {
+                mountMainWindowContent(into: mainWindow)
+            }
             mainWindow.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
 
-        let hostingController = NSHostingController(
-            rootView: RuntimeLocalizedRoot {
-                ContentView()
-            }
-                .environmentObject(runtime)
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: Self.mainWindowContentSize),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
         )
-        let window = NSWindow(contentViewController: hostingController)
-        let contentSize = NSSize(width: 780, height: 612)
         window.title = runtime.localizer.string("window.main.title")
-        window.setContentSize(contentSize)
-        window.contentMinSize = contentSize
-        window.contentMaxSize = contentSize
-        window.styleMask = [.titled, .closable, .miniaturizable]
         window.collectionBehavior = [.fullScreenNone]
         window.toolbarStyle = .unifiedCompact
         window.isReleasedWhenClosed = false
+        mountMainWindowContent(into: window)
         window.center()
-        AppAppearanceController.apply(runtime.settings.appearance, to: window)
+        observeWindowClose(window) { [weak self, weak window] in
+            self?.windowCommandCenter.unregisterNavigationAction()
+            window?.contentViewController = nil
+        }
         mainWindow = window
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    private func mountMainWindowContent(into window: NSWindow) {
+        let hostingController = NSHostingController(
+            rootView: RuntimeLocalizedRoot(settingsStore: runtime.settingsViewStore) {
+                ContentView(
+                    runtime: runtime,
+                    initialRoute: windowCommandCenter.currentRoute
+                )
+            }
+        )
+        window.contentViewController = hostingController
+        window.setContentSize(Self.mainWindowContentSize)
+        window.contentMinSize = Self.mainWindowContentSize
+        window.contentMaxSize = Self.mainWindowContentSize
+        window.title = runtime.localizer.string("window.main.title")
+        AppAppearanceController.apply(runtime.settings.appearance, to: window)
+    }
+
     private func showSettingsWindow() {
         if let settingsWindow {
+            if settingsWindow.contentViewController == nil {
+                mountSettingsWindowContent(into: settingsWindow)
+            }
             settingsWindow.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
 
-        let hostingController = NSHostingController(
-            rootView: RuntimeLocalizedRoot {
-                SettingsView()
-            }
-                .environmentObject(runtime)
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: Self.settingsWindowContentSize),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
         )
-        let window = NSWindow(contentViewController: hostingController)
         window.title = runtime.localizer.string("window.settings.title")
-        let contentSize = NSSize(width: 560, height: 496)
-        window.setContentSize(contentSize)
-        window.contentMinSize = contentSize
-        window.contentMaxSize = contentSize
-        window.styleMask = [.titled, .closable]
         window.collectionBehavior = [.fullScreenNone]
         window.isReleasedWhenClosed = false
+        mountSettingsWindowContent(into: window)
         window.center()
-        AppAppearanceController.apply(runtime.settings.appearance, to: window)
+        observeWindowClose(window) { [weak window] in
+            window?.contentViewController = nil
+        }
         settingsWindow = window
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func mountSettingsWindowContent(into window: NSWindow) {
+        let hostingController = NSHostingController(
+            rootView: RuntimeLocalizedRoot(settingsStore: runtime.settingsViewStore) {
+                SettingsView(runtime: runtime)
+            }
+        )
+        window.contentViewController = hostingController
+        window.setContentSize(Self.settingsWindowContentSize)
+        window.contentMinSize = Self.settingsWindowContentSize
+        window.contentMaxSize = Self.settingsWindowContentSize
+        window.title = runtime.localizer.string("window.settings.title")
+        AppAppearanceController.apply(runtime.settings.appearance, to: window)
+    }
+
+    private func observeWindowClose(_ window: NSWindow, onClose: @escaping @MainActor () -> Void) {
+        observers.append(
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification,
+                object: window,
+                queue: .main
+            ) { _ in
+                Task { @MainActor in
+                    onClose()
+                }
+            }
+        )
     }
 
     func showAcceptancePopup() {

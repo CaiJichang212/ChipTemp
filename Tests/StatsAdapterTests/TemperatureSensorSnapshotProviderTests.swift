@@ -107,6 +107,70 @@ final class TemperatureSensorSnapshotProviderTests: XCTestCase {
             "pACC MTR Temp Sensor0",
         ])
     }
+
+    func testStatsSnapshotProviderUsesCandidateDiscoveryAndCachesDiscoveredKeysAcrossPolls() {
+        let clock = MutableSnapshotClock(now: Date(timeIntervalSince1970: 100))
+        let smcReader = CountingCandidateSMCReader(
+            existingKeys: ["Te05", "Tg0G"],
+            values: ["Te05": 0, "Tg0G": 52]
+        )
+        let provider = StatsTemperatureSensorSnapshotProvider(
+            platformDetector: FakeSnapshotPlatformDetector(platform: .m4),
+            hidReader: StaticSnapshotHIDReader(values: [:]),
+            smcReader: smcReader,
+            catalog: AppleSiliconSensorCatalog(),
+            cacheDuration: 1,
+            clock: { clock.now }
+        )
+
+        // First poll: Te05 transiently reads 0°C (e.g. right after wake), must stay in discovered key cache
+        let first = provider.readSnapshot()
+        XCTAssertEqual(smcReader.getAllKeysCount, 0)
+        XCTAssertEqual(smcReader.discoverCallCount, 1)
+        XCTAssertEqual(first.readings.map(\.rawKey), ["Tg0G"])
+
+        // Second poll after cache expiry: Te05 recovers to 54°C without re-running discovery
+        smcReader.setValue(54, for: "Te05")
+        clock.now = Date(timeIntervalSince1970: 105)
+        let second = provider.readSnapshot()
+        XCTAssertEqual(smcReader.discoverCallCount, 1)
+        XCTAssertEqual(smcReader.getAllKeysCount, 0)
+        XCTAssertEqual(second.readings.map(\.rawKey).sorted(), ["Te05", "Tg0G"])
+    }
+}
+
+private final class CountingCandidateSMCReader: SMCValueReading, @unchecked Sendable {
+    private let lock = NSLock()
+    private let existingKeys: Set<String>
+    private var values: [String: Double]
+    private var _getAllKeysCount = 0
+    private var _discoverCallCount = 0
+
+    init(existingKeys: Set<String>, values: [String: Double]) {
+        self.existingKeys = existingKeys
+        self.values = values
+    }
+
+    var getAllKeysCount: Int { lock.withLock { _getAllKeysCount } }
+    var discoverCallCount: Int { lock.withLock { _discoverCallCount } }
+
+    func setValue(_ value: Double, for key: String) {
+        lock.withLock { values[key] = value }
+    }
+
+    func getAllKeys() -> [String] {
+        lock.withLock { _getAllKeysCount += 1 }
+        return Array(existingKeys)
+    }
+
+    func discoverCandidateKeys(_ candidates: [String]) -> [String] {
+        lock.withLock { _discoverCallCount += 1 }
+        return candidates.filter { existingKeys.contains($0) }
+    }
+
+    func getValue(_ key: String) -> Double? {
+        lock.withLock { values[key] }
+    }
 }
 
 private final class CountingHIDSnapshotReader: AppleSiliconTemperatureReading, @unchecked Sendable {

@@ -13,6 +13,7 @@ final class WindowCommandCenter {
     private var openMainWindowAction: (() -> Void)?
     private var navigateAction: ((MainWindowRoute) -> Void)?
     private var pendingRoute: MainWindowRoute?
+    private(set) var currentRoute: MainWindowRoute = .dashboard
     private var openMainWindowInvocationCounter = 0
     private let lock = NSLock()
 
@@ -20,6 +21,7 @@ final class WindowCommandCenter {
         openMainWindowAction = action
 
         if let pendingRoute {
+            currentRoute = pendingRoute
             openMainWindowAction?()
             if let navigateAction {
                 navigateAction(pendingRoute)
@@ -31,9 +33,18 @@ final class WindowCommandCenter {
     func registerNavigationAction(_ action: @escaping (MainWindowRoute) -> Void) {
         navigateAction = action
         if let pendingRoute {
+            currentRoute = pendingRoute
             self.pendingRoute = nil
             action(pendingRoute)
         }
+    }
+
+    func unregisterNavigationAction() {
+        navigateAction = nil
+    }
+
+    func recordActiveRoute(_ route: MainWindowRoute) {
+        currentRoute = route
     }
 
     var openMainWindowInvocationCount: Int {
@@ -47,6 +58,7 @@ final class WindowCommandCenter {
         openMainWindowInvocationCounter += 1
         lock.unlock()
 
+        currentRoute = route
         pendingRoute = route
         openMainWindowAction?()
         navigateAction?(route)

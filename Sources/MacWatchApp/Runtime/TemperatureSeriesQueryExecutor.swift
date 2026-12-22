@@ -18,7 +18,7 @@ final class TemperatureSeriesQueryExecutor {
         repository: SessionHistoryRepository,
         queue: DispatchQueue = DispatchQueue(
             label: "MacWatch.series-query",
-            qos: .userInitiated
+            qos: .utility
         )
     ) {
         self.repositoryBox = RepositoryBox(repository: repository)

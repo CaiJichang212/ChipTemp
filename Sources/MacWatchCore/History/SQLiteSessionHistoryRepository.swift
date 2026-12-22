@@ -29,6 +29,10 @@ public final class SQLiteSessionHistoryRepository: SessionHistoryRepository {
         try store.insertSample(sample)
     }
 
+    public func insertSamples(_ samples: [TemperatureSample]) throws {
+        try store.insertSamples(samples)
+    }
+
     public func insertCapability(_ capability: TemperatureCapability) throws {
         try store.insertCapability(capability)
     }

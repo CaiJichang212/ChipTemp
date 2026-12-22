@@ -3,14 +3,21 @@ import MacWatchCore
 import SwiftUI
 
 struct ContentView: View {
-    @EnvironmentObject private var runtime: MacWatchRuntime
+    private let runtime: MacWatchRuntime
+    @ObservedObject private var settingsStore: AppSettingsViewStore
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var selection: MainWindowRoute? = .dashboard
+    @State private var selection: MainWindowRoute?
     @State private var showFirstRunGuide = false
     private let windowCommandCenter = WindowCommandCenter.shared
 
+    init(runtime: MacWatchRuntime, initialRoute: MainWindowRoute = .dashboard) {
+        self.runtime = runtime
+        self._settingsStore = ObservedObject(wrappedValue: runtime.settingsViewStore)
+        self._selection = State(initialValue: initialRoute)
+    }
+
     var body: some View {
-        let localizer = runtime.localizer
+        let localizer = settingsStore.localizer
         let isChinese = localizer.locale.identifier.lowercased().hasPrefix("zh")
         let sidebarWidth: CGFloat = isChinese ? 120 : 136
         let activeRoute = selection ?? .dashboard
@@ -85,7 +92,7 @@ struct ContentView: View {
         .sheet(isPresented: $showFirstRunGuide) {
             FirstRunGuideView(
                 context: runtime.firstRunGuideContext,
-                initialSettings: runtime.settings
+                initialSettings: settingsStore.settings
             ) { configuration in
                 runtime.completeFirstRunGuide(configuration: configuration)
                 showFirstRunGuide = false
@@ -98,28 +105,37 @@ struct ContentView: View {
             }
         }
         .task {
-            showFirstRunGuide = runtime.shouldShowFirstRunGuide
+            showFirstRunGuide = settingsStore.shouldShowFirstRunGuide
         }
-        .onChange(of: runtime.shouldShowFirstRunGuide) { showFirstRunGuide = $0 }
+        .onChange(of: settingsStore.shouldShowFirstRunGuide) { showFirstRunGuide = $0 }
+        .onChange(of: selection) { newRoute in
+            if let newRoute {
+                windowCommandCenter.recordActiveRoute(newRoute)
+            }
+        }
     }
 
     @ViewBuilder
     private var detailView: some View {
-        if runtime.shouldShowFirstRunGuide && showFirstRunGuide {
+        if settingsStore.shouldShowFirstRunGuide && showFirstRunGuide {
             Color.clear
         } else {
             switch selection ?? .dashboard {
             case .dashboard:
                 TemperatureDashboardView(
+                    runtime: runtime,
                     onSelectMetric: { selection = .detail($0) },
                     onOpenCompatibility: { selection = .compatibility }
                 )
             case .compatibility:
-                CompatibilityView { domain in
+                CompatibilityView(runtime: runtime) { domain in
                     selection = .detail(domain)
                 }
             case let .detail(domain):
-                TemperatureDetailView(descriptor: TemperatureMetricCatalog.requiredMetric(for: domain))
+                TemperatureDetailView(
+                    runtime: runtime,
+                    descriptor: TemperatureMetricCatalog.requiredMetric(for: domain)
+                )
             }
         }
     }

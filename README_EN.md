@@ -163,7 +163,7 @@ git submodule update --init --recursive
 | :--- | :--- |
 | `./scripts/build.sh` | Run `swift build` |
 | `./scripts/test.sh` | Run `swift test` followed by `./scripts/verify_stats_boundary.sh` |
-| `./scripts/run.sh` | Package and launch debug `dist/ChipTemp.app` |
+| `./scripts/run.sh` | Package and launch release `dist/ChipTemp.app` (supports `--configuration debug`) |
 | `./scripts/package_app.sh` | Build `dist/ChipTemp.app` bundle (`--configuration debug\|release`, `--skip-build`, `--binary`, `--output`) |
 | `./scripts/probe_temperature_once.sh` | Run one real hardware temperature probe emitting JSON Lines |
 | `./scripts/run_stage7_acceptance.sh` | Execute Stage 7 acceptance suite and write `dist/stage7-summary.json` |

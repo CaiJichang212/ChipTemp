@@ -1,5 +1,6 @@
 import Foundation
 import MacWatchCore
+import StatsAdapterIOHID
 
 public final class TemperatureSensorSnapshotProvider: AppleSiliconTemperatureReading, @unchecked Sendable {
     private let reader: any AppleSiliconTemperatureReading
@@ -29,7 +30,7 @@ public final class TemperatureSensorSnapshotProvider: AppleSiliconTemperatureRea
             }
 
             let values = reader.readTemperatureValues()
-            cachedAt = now
+            cachedAt = clock()
             cachedValues = values
             return values
         }
@@ -39,6 +40,7 @@ public final class TemperatureSensorSnapshotProvider: AppleSiliconTemperatureRea
         lock.withLock {
             cachedAt = nil
             cachedValues = nil
+            StatsAdapterInvalidateAppleSiliconTemperatureSensorsClient()
         }
     }
 }
@@ -110,13 +112,14 @@ public final class StatsTemperatureSensorSnapshotProvider: StatsTemperatureSenso
     private let lock = NSLock()
     private var cachedAt: Date?
     private var cachedSnapshot: StatsTemperatureSensorSnapshot?
+    private var discoveredSMCKeysByPlatform: [ApplePlatform: [String]] = [:]
 
     public init(
         platformDetector: any ApplePlatformDetecting = ApplePlatformDetector(),
         hidReader: any AppleSiliconTemperatureReading = AppleSiliconHIDTemperatureReader(),
         smcReader: any SMCValueReading = SMCReadOnlyClient(),
         catalog: AppleSiliconSensorCatalog = AppleSiliconSensorCatalog(),
-        cacheDuration: TimeInterval = 1,
+        cacheDuration: TimeInterval = 2,
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.platformDetector = platformDetector
@@ -136,8 +139,8 @@ public final class StatsTemperatureSensorSnapshotProvider: StatsTemperatureSenso
                 return cachedSnapshot
             }
 
-            let snapshot = buildSnapshot()
-            cachedAt = now
+            let snapshot = buildSnapshotLocked()
+            cachedAt = clock()
             cachedSnapshot = snapshot
             return snapshot
         }
@@ -147,15 +150,27 @@ public final class StatsTemperatureSensorSnapshotProvider: StatsTemperatureSenso
         lock.withLock {
             cachedAt = nil
             cachedSnapshot = nil
+            discoveredSMCKeysByPlatform.removeAll()
+            StatsAdapterInvalidateAppleSiliconTemperatureSensorsClient()
         }
     }
 
-    private func buildSnapshot() -> StatsTemperatureSensorSnapshot {
+    private func buildSnapshotLocked() -> StatsTemperatureSensorSnapshot {
         let detectedPlatform = platformDetector.detect()
         let platform = detectedPlatform ?? .intel
         let hidValues = hidReader.readTemperatureValues()
-        let smcKeys = smcReader.getAllKeys().sorted()
+        let smcKeys: [String]
+        if let cachedKeys = discoveredSMCKeysByPlatform[platform] {
+            smcKeys = cachedKeys
+        } else {
+            let candidates = catalog.candidateTemperatureSMCKeys(for: platform)
+            let discovered = smcReader.discoverCandidateKeys(candidates).sorted()
+            discoveredSMCKeysByPlatform[platform] = discovered
+            smcKeys = discovered
+        }
+
         var readings: [StatsTemperatureSensorReading] = []
+        readings.reserveCapacity(hidValues.count + smcKeys.count)
 
         for (rawKey, value) in hidValues.sorted(by: { $0.key < $1.key }) {
             guard TemperatureSample.isValidTemperatureValue(value) else {
@@ -217,25 +232,7 @@ public final class StatsTemperatureSensorSnapshotProvider: StatsTemperatureSenso
         value: Double,
         platform: ApplePlatform
     ) -> StatsTemperatureSensorReading? {
-        let domain: TemperatureDomain
-        let averageCandidate: Bool
-
-        if catalog.smcCPUKeys(for: platform).contains(rawKey) {
-            domain = .cpu
-            averageCandidate = true
-        } else if catalog.smcGPUKeys(for: platform).contains(rawKey) {
-            domain = .gpu
-            averageCandidate = true
-        } else if catalog.smcSSDKeys().contains(rawKey) {
-            domain = .ssd
-            averageCandidate = false
-        } else if catalog.smcBatteryKeys().contains(rawKey) {
-            domain = .battery
-            averageCandidate = false
-        } else if catalog.smcSystemKeys().contains(rawKey) {
-            domain = .system
-            averageCandidate = false
-        } else {
+        guard let classification = catalog.smcClassification(forRawKey: rawKey, platform: platform) else {
             return nil
         }
 
@@ -244,8 +241,8 @@ public final class StatsTemperatureSensorSnapshotProvider: StatsTemperatureSenso
             displayName: catalog.displayName(forRawKey: rawKey),
             valueCelsius: value,
             source: .smc,
-            domain: domain,
-            averageCandidate: averageCandidate
+            domain: classification.domain,
+            averageCandidate: classification.averageCandidate
         )
     }
 }

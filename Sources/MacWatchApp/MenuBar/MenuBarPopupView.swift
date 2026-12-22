@@ -24,20 +24,38 @@ struct MenuBarPopupRowModel: Identifiable, Equatable {
 }
 
 struct MenuBarPopupView: View {
-    @EnvironmentObject private var runtime: MacWatchRuntime
+    @ObservedObject private var liveStore: LiveTemperatureViewStore
+    @ObservedObject private var settingsStore: AppSettingsViewStore
     @Environment(\.colorScheme) private var colorScheme
 
     let openDashboard: () -> Void
     let openCompatibility: () -> Void
     let openSettings: () -> Void
     let quitApplication: () -> Void
-    var openMetricDetail: (TemperatureDomain) -> Void = { _ in }
+    let openMetricDetail: (TemperatureDomain) -> Void
+
+    init(
+        runtime: MacWatchRuntime,
+        openDashboard: @escaping () -> Void,
+        openCompatibility: @escaping () -> Void,
+        openSettings: @escaping () -> Void,
+        quitApplication: @escaping () -> Void,
+        openMetricDetail: @escaping (TemperatureDomain) -> Void = { _ in }
+    ) {
+        self._liveStore = ObservedObject(wrappedValue: runtime.liveViewStore)
+        self._settingsStore = ObservedObject(wrappedValue: runtime.settingsViewStore)
+        self.openDashboard = openDashboard
+        self.openCompatibility = openCompatibility
+        self.openSettings = openSettings
+        self.quitApplication = quitApplication
+        self.openMetricDetail = openMetricDetail
+    }
 
     var body: some View {
-        let localizer = runtime.localizer
+        let localizer = settingsStore.localizer
         let snapshot = TemperatureOverviewSnapshot(
-            liveState: runtime.liveState,
-            settings: runtime.settings,
+            liveState: liveStore.liveState,
+            settings: settingsStore.settings,
             localizer: localizer
         )
         let rows = snapshot.rows.map(MenuBarPopupRowModel.init)

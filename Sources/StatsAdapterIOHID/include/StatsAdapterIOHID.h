@@ -21,6 +21,7 @@ CFTypeRef _Nullable IOHIDServiceClientCopyProperty(IOHIDServiceClientRef _Nonnul
 IOHIDFloat IOHIDEventGetFloatValue(IOHIDEventRef _Nonnull event, int32_t field);
 
 FOUNDATION_EXPORT NSDictionary<NSString *, NSNumber *> * _Nullable StatsAdapterCopyAppleSiliconTemperatureSensors(int32_t page, int32_t usage, int32_t type);
+FOUNDATION_EXPORT void StatsAdapterInvalidateAppleSiliconTemperatureSensorsClient(void);
 
 struct nvme_smart_log {
     UInt8 critical_warning;

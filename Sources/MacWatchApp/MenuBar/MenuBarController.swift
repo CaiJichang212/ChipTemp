@@ -3,12 +3,19 @@ import MacWatchCore
 import SwiftUI
 
 @MainActor
-final class MenuBarController: NSObject {
+final class MenuBarController: NSObject, NSPopoverDelegate {
     private let statusItem: NSStatusItem
     private let runtime: MacWatchRuntime
     private let popover = NSPopover()
+    private let openDashboardAction: () -> Void
+    private let openCompatibilityAction: () -> Void
+    private let openSettingsAction: () -> Void
+    private let quitApplicationAction: () -> Void
+    private let openMetricDetailAction: (TemperatureDomain) -> Void
     private var hostingController: NSViewController?
     private var effectiveAppearanceObservation: NSKeyValueObservation?
+    private var lastAppliedTitle: TemperatureDisplayText?
+    private var lastAppliedAppearance: AppAppearance?
 
     init(
         runtime: MacWatchRuntime,
@@ -19,42 +26,16 @@ final class MenuBarController: NSObject {
         openMetricDetail: @escaping (TemperatureDomain) -> Void = { _ in }
     ) {
         self.runtime = runtime
+        self.openDashboardAction = openDashboard
+        self.openCompatibilityAction = openCompatibility
+        self.openSettingsAction = openSettings
+        self.quitApplicationAction = quitApplication
+        self.openMetricDetailAction = openMetricDetail
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
 
-        let popupView = RuntimeLocalizedRoot {
-            MenuBarPopupView(
-                openDashboard: { [weak self] in
-                    self?.closePopover()
-                    openDashboard()
-                },
-                openCompatibility: { [weak self] in
-                    self?.closePopover()
-                    openCompatibility()
-                },
-                openSettings: { [weak self] in
-                    self?.closePopover()
-                    openSettings()
-                },
-                quitApplication: { [weak self] in
-                    self?.closePopover()
-                    quitApplication()
-                },
-                openMetricDetail: { [weak self] domain in
-                    self?.closePopover()
-                    openMetricDetail(domain)
-                }
-            )
-        }
-        .environmentObject(runtime)
-
-        let hostingController = NSHostingController(rootView: popupView)
-        hostingController.sizingOptions = [.preferredContentSize]
-        self.hostingController = hostingController
-
         popover.behavior = .transient
-        popover.contentViewController = hostingController
-        updatePopoverSize()
+        popover.delegate = self
 
         configureStatusItem()
         applyAppearance(runtime.settings.appearance)
@@ -63,23 +44,34 @@ final class MenuBarController: NSObject {
             options: [.new]
         ) { [weak self] _, _ in
             Task { @MainActor [weak self] in
+                self?.lastAppliedTitle = nil
                 self?.refreshStatusItemTitle()
             }
         }
     }
 
     func applyAppearance(_ appearance: AppAppearance) {
+        lastAppliedAppearance = appearance
         AppAppearanceController.apply(appearance, to: popover, hostingView: hostingController?.view)
         statusItem.button?.appearance = nil
     }
 
     func update(liveState: LiveTemperatureState?, settings: AppSettings) {
-        applyAppearance(settings.appearance)
+        if lastAppliedAppearance != settings.appearance {
+            applyAppearance(settings.appearance)
+        }
         let title = MenuBarTitleFormatter.title(liveState: liveState, settings: settings)
-        apply(title: title)
+        if lastAppliedTitle != title {
+            apply(title: title)
+        }
         if popover.isShown {
             updatePopoverSize()
         }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        popover.contentViewController = nil
+        hostingController = nil
     }
 
     @objc
@@ -126,8 +118,46 @@ final class MenuBarController: NSObject {
             return
         }
 
+        lastAppliedTitle = title
         button.attributedTitle = TemperatureUnitTypography.menuBarAttributedString(for: title)
         button.alphaValue = title.isStale ? 0.72 : 1.0
+    }
+
+    private func mountPopoverContentIfNeeded() {
+        guard hostingController == nil else {
+            return
+        }
+
+        let popupView = RuntimeLocalizedRoot(settingsStore: runtime.settingsViewStore) {
+            MenuBarPopupView(
+                runtime: runtime,
+                openDashboard: { [weak self] in
+                    self?.closePopover()
+                    self?.openDashboardAction()
+                },
+                openCompatibility: { [weak self] in
+                    self?.closePopover()
+                    self?.openCompatibilityAction()
+                },
+                openSettings: { [weak self] in
+                    self?.closePopover()
+                    self?.openSettingsAction()
+                },
+                quitApplication: { [weak self] in
+                    self?.closePopover()
+                    self?.quitApplicationAction()
+                },
+                openMetricDetail: { [weak self] domain in
+                    self?.closePopover()
+                    self?.openMetricDetailAction(domain)
+                }
+            )
+        }
+
+        let controller = NSHostingController(rootView: popupView)
+        controller.sizingOptions = [.preferredContentSize]
+        hostingController = controller
+        popover.contentViewController = controller
     }
 
     private func updatePopoverSize() {
@@ -141,6 +171,7 @@ final class MenuBarController: NSObject {
     }
 
     private func showPopover(relativeTo button: NSStatusBarButton) {
+        mountPopoverContentIfNeeded()
         updatePopoverSize()
         applyAppearance(runtime.settings.appearance)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)

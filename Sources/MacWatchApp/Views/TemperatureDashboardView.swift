@@ -3,7 +3,10 @@ import SwiftUI
 
 struct TemperatureDashboardView: View {
     @Environment(\.colorScheme) private var colorScheme
-    @EnvironmentObject private var runtime: MacWatchRuntime
+    private let runtime: MacWatchRuntime
+    @ObservedObject private var liveStore: LiveTemperatureViewStore
+    @ObservedObject private var settingsStore: AppSettingsViewStore
+    @ObservedObject private var historyStore: HistoryRevisionViewStore
 
     let onSelectMetric: (TemperatureDomain) -> Void
     let onOpenCompatibility: () -> Void
@@ -11,11 +14,24 @@ struct TemperatureDashboardView: View {
     @State private var trendDomain: TemperatureDomain = .cpu
     @State private var trendSeries: TemperatureSeries?
 
+    init(
+        runtime: MacWatchRuntime,
+        onSelectMetric: @escaping (TemperatureDomain) -> Void,
+        onOpenCompatibility: @escaping () -> Void
+    ) {
+        self.runtime = runtime
+        self._liveStore = ObservedObject(wrappedValue: runtime.liveViewStore)
+        self._settingsStore = ObservedObject(wrappedValue: runtime.settingsViewStore)
+        self._historyStore = ObservedObject(wrappedValue: runtime.historyViewStore)
+        self.onSelectMetric = onSelectMetric
+        self.onOpenCompatibility = onOpenCompatibility
+    }
+
     var body: some View {
-        let localizer = runtime.localizer
+        let localizer = settingsStore.localizer
         let snapshot = TemperatureOverviewSnapshot(
-            liveState: runtime.liveState,
-            settings: runtime.settings,
+            liveState: liveStore.liveState,
+            settings: settingsStore.settings,
             localizer: localizer
         )
 
@@ -251,7 +267,7 @@ struct TemperatureDashboardView: View {
                 title: descriptor.localizedTitle(localizer),
                 series: trendSeries,
                 fallbackText: fallbackText,
-                unit: runtime.settings.temperatureUnit,
+                unit: settingsStore.settings.temperatureUnit,
                 localizer: localizer,
                 fillsAvailableHeight: true,
                 domain: descriptor.domain,
@@ -301,7 +317,7 @@ struct TemperatureDashboardView: View {
             sessionID: runtime.currentSession?.id,
             domain: selectedDescriptor.domain,
             metricName: selectedDescriptor.metricName,
-            historyRevision: runtime.historyRevision
+            historyRevision: historyStore.revision(for: selectedDescriptor.domain)
         )
     }
 
